@@ -4,7 +4,7 @@
  * node, the filesystem, or processes — every capability is an explicit IPC call.
  */
 import { contextBridge, ipcRenderer } from 'electron'
-import type { VouchApi, PushEvent, PushPayloads } from '../shared/ipc'
+import type { VouchApi, PushEvent, PushPayloads, PickFileOpts, Prefs } from '../shared/ipc'
 
 const ALLOWED_EVENTS = new Set<string>([
   'vouch:health',   // {jsonl, pending, ...}
@@ -31,13 +31,13 @@ contextBridge.exposeInMainWorld('vouch', {
 
   // prefs
   getPrefs: () => ipcRenderer.invoke('vouch:getPrefs'),
-  setPref: (key: string, value: boolean) =>
+  setPref: (key: keyof Prefs, value: boolean) =>
     ipcRenderer.invoke('vouch:setPref', { key, value }),
 
   // native pickers (for path/out_path/bundle_path/queries_path params)
-  pickFile: (opts?: Record<string, unknown>) =>
+  pickFile: (opts?: PickFileOpts) =>
     ipcRenderer.invoke('vouch:pickFile', opts || {}),
-  pickSave: (opts?: Record<string, unknown>) =>
+  pickSave: (opts?: PickFileOpts) =>
     ipcRenderer.invoke('vouch:pickSave', opts || {}),
 
   // dual-solve (HTTP child, lazily spawned)
@@ -60,4 +60,4 @@ contextBridge.exposeInMainWorld('vouch', {
     ipcRenderer.on(event, handler)
     return () => ipcRenderer.removeListener(event, handler)
   },
-} as VouchApi)
+} satisfies VouchApi)
