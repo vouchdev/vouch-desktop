@@ -19,7 +19,7 @@ All notable changes to vouch-desktop are documented here. The format follows
 - All 11 views, the dark theme, the form generator, result renderers, review gate,
   and dual-solve runner are faithful ports — **behavior unchanged**.
 - Tests migrated to Vitest; 85 tests covering catalog, gen-methods, vouch-locator,
-  http-client, MethodForm collect parity, controls, and MethodCard.
+  http-client, jsonl-client, MethodForm collect parity, controls, and MethodCard.
 
 ## [0.1.0] — 2026-06-26
 

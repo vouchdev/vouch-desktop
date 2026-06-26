@@ -402,8 +402,9 @@ vouch-desktop/
 ├── package.json                 # "type":"module"; scripts: dev/build/test/typecheck/gen:methods/dist
 ├── electron.vite.config.ts      # three-target build: main(CJS) / preload(CJS) / renderer(React/ESM)
 ├── electron-builder.yml         # dmg / nsis / AppImage targets, extraResources
-├── tsconfig.json                # solution file (references node + web projects)
-├── tsconfig.node.json           # main + preload + scripts + node tests → CommonJS
+├── tsconfig.json                # solution file (references node + web + scripts projects)
+├── tsconfig.node.json           # main + preload + shared → CommonJS
+├── tsconfig.scripts.json        # scripts/ + shared → ESNext/Bundler (gen-methods)
 ├── tsconfig.web.json            # renderer/src + shared → ESNext/Bundler, jsx:react-jsx
 ├── vitest.config.ts             # environment: jsdom; include: test/**/*.test.{ts,tsx}
 ├── README.md
@@ -447,7 +448,8 @@ vouch-desktop/
 │   │       │   ├── client.ts         # unwrap<T>(Envelope<T>) wrappers over window.vouch
 │   │       │   ├── format.ts         # timeAgo, truncate
 │   │       │   ├── VouchContext.tsx  # useReducer state (root/caps/view/pending) + VouchProvider
-│   │       │   └── useVouchEvents.ts # useEffect push-event subscriptions (vouch:kb/health/proc/tray)
+│   │       │   ├── useVouchEvents.ts # useEffect push-event subscriptions (vouch:kb/health/proc/tray)
+│   │       │   └── useOnOpen.tsx     # onOpen/openNeighbors click-through logic
 │   │       ├── components/
 │   │       │   ├── Rail.tsx          # left-rail nav (VIEWS array, capability-dimming)
 │   │       │   ├── Topbar.tsx        # KB id + cap pills
@@ -457,6 +459,7 @@ vouch-desktop/
 │   │       │   ├── Diff.tsx          # unified-diff renderer (dual-solve)
 │   │       │   ├── MethodCard.tsx    # form + run + result for one method
 │   │       │   ├── MethodForm.tsx    # forwardRef; collect() parity with original form-gen
+│   │       │   ├── Placeholder.tsx   # stub view-body used before view registry is wired
 │   │       │   ├── controls/         # Text, Textarea, NumberInput, Slider, Toggle,
 │   │       │   │                     #   Select, Combobox, Tags, JsonEditor, Ref, FileControl
 │   │       │   └── results/
