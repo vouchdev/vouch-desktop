@@ -7,6 +7,7 @@
 // KB content goes through React text children (JSX escapes it) — never
 // dangerouslySetInnerHTML. Behavior is an exact faithful port of the JS source.
 
+import { cloneElement } from 'react'
 import { truncate, timeAgo } from '../../lib/format'
 import { Pill, type OnOpen } from './atoms'
 import { card } from './Cards'
@@ -47,9 +48,9 @@ export function RenderArray({
   if (!k) return <JsonTree value={arr} />
   return (
     <div className="cards">
-      {arr.map((o, i) => (
-        <div key={i}>{card(k, o as Record<string, unknown>, onOpen)}</div>
-      ))}
+      {arr.map((o, i) =>
+        cloneElement(card(k, o as Record<string, unknown>, onOpen), { key: i })
+      )}
     </div>
   )
 }
@@ -173,7 +174,7 @@ export function SynthesisView({ s }: { s: SynthesisShape }): JSX.Element {
         </div>
       ) : null}
       <div className="synth-prose">{prose}</div>
-      {s.gaps != null ? (
+      {s.gaps ? (
         <div className="gaps">
           <h4>gaps</h4>
           {Array.isArray(s.gaps) ? (
