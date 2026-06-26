@@ -15,6 +15,8 @@
 - **The review gate is sacred.** No auto-approve path. `kb.propose_*` → review queue → explicit approve/reject only.
 - **Runtime dependencies stay lean.** The only NEW runtime deps are `react` and `react-dom`. Everything else (electron-vite, vite, typescript, vitest, @types/*, tsx, jsdom, @testing-library/*) is a **devDependency**. The main process uses Node built-ins only.
 - **Main/preload compile to CommonJS** (`tsconfig.node.json`); the renderer compiles to ESM (`tsconfig.web.json`). `tsc -b` typechecks all.
+- **Main/preload bundles output as `.cjs`.** Root `package.json` is `type:module`, so Electron treats `.js` as ESM. electron-vite emits `out/main/index.cjs` + `out/preload/index.cjs` (`entryFileNames: '[name].cjs'`); the `main` field and the preload path reference `.cjs`. (Established in Phase 0; downstream tasks must keep `.cjs`.)
+- **CSP is injected per-mode by a Vite plugin, not hardcoded in `index.html`.** `index.html` carries NO CSP meta tag; an `transformIndexHtml` plugin injects a strict policy on build (`script-src 'self'; connect-src 'self'`) and a relaxed one on serve (adds `'unsafe-inline'` + `ws://localhost:*` for HMR). The shipped renderer is never weakened. (Established in Phase 0.)
 - **vouch is an unmodified child process.** No change to how vouch is spawned/driven.
 - **Method count is 54.** The generated catalog must contain exactly 54 `kb.*` methods; the catalog test enforces this.
 - **Commit messages:** Conventional Commits, `<type>(<scope>): <summary>`, summary ≤ 72 chars, no AI-attribution trailer (repo convention). The pre-commit hook reads the literal message — pass it via `-F -` heredoc, never `-m "$VAR"`.
@@ -710,7 +712,7 @@ MSG
 
   **`loadMethodNames` change:** the old code reads `../renderer/data/methods.json`. Now import the generated catalog directly: `import methods from '../shared/methods.gen'` then `new Set(methods.map(m => m.name))`. (No file read.)
 
-  **preload path:** `join(__dirname, '../preload/index.js')` (electron-vite output layout). **renderer load:** keep the Phase-0 dev/prod branch (`ELECTRON_RENDERER_URL` else `loadFile('../renderer/index.html')`).
+  **preload path:** `join(__dirname, '../preload/index.cjs')` (electron-vite output layout; `.cjs` per the Phase-0 decision). **renderer load:** keep the Phase-0 dev/prod branch (`ELECTRON_RENDERER_URL` else `loadFile('../renderer/index.html')`).
 
 - [ ] **Step 3: Typecheck whole node project** Run: `npx tsc -p tsconfig.node.json --noEmit` — Expected: 0 errors (after Phase 2's `methods.gen.ts` exists; if running in order, this gate moves to Task 2.2).
 - [ ] **Step 4: Commit**
