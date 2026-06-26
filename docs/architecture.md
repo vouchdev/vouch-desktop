@@ -39,7 +39,7 @@ These are non-negotiable and every later section is downstream of them.
 │                                                └────────────────────┘  │
 │         ▲  IPC (ipcMain.handle / webContents.send)                    │
 └─────────┼─────────────────────────────────────────────────────────────┘
-          │ contextBridge (preload.js, sandboxed)
+          │ contextBridge (preload.ts, sandboxed)
           ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │ Electron RENDERER (sandboxed, no node) — the UI                       │
@@ -72,18 +72,18 @@ Both children point at the **same KB root** via `VOUCH_KB_PATH=<repo>/.vouch` in
 
 | Module | Responsibility |
 |---|---|
-| `main/index.js` | App entry: single-instance lock, create `BrowserWindow`, wire IPC, build tray, lifecycle hooks. |
-| `main/vouch-locator.js` | Resolve a runnable vouch: bundled-frozen → user-config path → PATH (`vouch`) → `python -m vouch`. Probe `vouch --version` / `kb.capabilities`. |
-| `main/jsonl-client.js` | Spawn `vouch serve --transport jsonl`; line-buffer stdout; correlate requests by envelope `id`; queue + FIFO fallback; surface parse + protocol errors. |
-| `main/http-client.js` | Spawn `vouch review-ui`; wait for `/healthz`; REST helpers (`/api/pending`, `/approve`, `/dual-solve/*`); manage the `/ws` socket and re-fan frames into IPC. |
-| `main/supervisor.js` | Health checks, exponential-backoff restart, crash counters, graceful shutdown (close stdin → SIGINT → SIGKILL). |
-| `main/kb-store.js` | Persist recent KB roots, the chosen vouch binary, ports, tokens (via `safeStorage`), window state, notification prefs. |
-| `main/ipc.js` | Register `ipcMain.handle`/`on` for the channel contract (§1.4); the *only* place renderer calls cross into Node. |
-| `main/tray.js` | Tray/menu-bar icon, badge counts, context menu, notification dispatch. |
+| `main/index.ts` | App entry: single-instance lock, create `BrowserWindow`, wire IPC, build tray, lifecycle hooks. |
+| `main/vouch-locator.ts` | Resolve a runnable vouch: bundled-frozen → user-config path → PATH (`vouch`) → `python -m vouch`. Probe `vouch --version` / `kb.capabilities`. |
+| `main/jsonl-client.ts` | Spawn `vouch serve --transport jsonl`; line-buffer stdout; correlate requests by envelope `id`; queue + FIFO fallback; surface parse + protocol errors. |
+| `main/http-client.ts` | Spawn `vouch review-ui`; wait for `/healthz`; REST helpers (`/api/pending`, `/approve`, `/dual-solve/*`); manage the `/ws` socket and re-fan frames into IPC. |
+| `main/supervisor.ts` | Health checks, exponential-backoff restart, crash counters, graceful shutdown (close stdin → SIGINT → SIGKILL). |
+| `main/kb-store.ts` | Persist recent KB roots, the chosen vouch binary, ports, tokens (via `safeStorage`), window state, notification prefs. |
+| `main/ipc.ts` | Register `ipcMain.handle`/`on` for the channel contract (§1.4); the *only* place renderer calls cross into Node. |
+| `main/tray.ts` | Tray/menu-bar icon, badge counts, context menu, notification dispatch. |
 
 ### 1.3 Preload (the trust boundary)
 
-`preload/index.js` runs with `contextIsolation` and exposes exactly one frozen object via `contextBridge.exposeInMainWorld`:
+`preload/index.ts` runs with `contextIsolation` and exposes exactly one frozen object via `contextBridge.exposeInMainWorld`:
 
 ```js
 // preload/index.js
@@ -201,7 +201,7 @@ The HTTP surface exposes only: list pending, view claim/session/source, `/approv
 
 ### 2.3 CLI subprocess — the one sanctioned use
 
-The only thing neither transport offers is **creating a KB**. `vouch init` is a Click command, not a `kb.*` method. `main/vouch-locator.js` runs it as a detached one-shot (`vouch init <root>`), captures exit code + stderr, and reports success. We do **not** use the CLI for any `kb.*` operation — that would create a parallel data path and is forbidden by tenet 1. (`vouch --version` and a `kb.capabilities` probe are the only other subprocess/JSONL calls used for locating/validating the binary.)
+The only thing neither transport offers is **creating a KB**. `vouch init` is a Click command, not a `kb.*` method. `main/vouch-locator.ts` runs it as a detached one-shot (`vouch init <root>`), captures exit code + stderr, and reports success. We do **not** use the CLI for any `kb.*` operation — that would create a parallel data path and is forbidden by tenet 1. (`vouch --version` and a `kb.capabilities` probe are the only other subprocess/JSONL calls used for locating/validating the binary.)
 
 ### 2.4 Driving dual-solve
 
@@ -362,7 +362,7 @@ The operator never sees a shell:
 
 ### 5.3 Locating / bundling vouch for a non-technical operator
 
-A **layered resolver** in `vouch-locator.js`, first hit wins, all validated by spawning `vouch --version` then a `kb.capabilities` JSONL probe:
+A **layered resolver** in `vouch-locator.ts`, first hit wins, all validated by spawning `vouch --version` then a `kb.capabilities` JSONL probe:
 
 1. **User-configured path** (from the first-run wizard / settings) — explicit override.
 2. **Bundled frozen vouch** — `extraResources/vouch/` produced by **PyInstaller** (`vouch[web]` frozen into a self-contained binary). This is the **default shipped flavor** so a non-technical user needs *zero* Python. Risk: the `[web]` extra (FastAPI/uvicorn/websockets/jinja2/python-multipart) and any embeddings extras must be frozen too if we want dual-solve/review-ui offline; embeddings is heavy, so v1 freezes the `[web]` stack but treats embeddings methods as "available only if your vouch has them" (graceful capability-gating off `kb.capabilities.retrieval`).
