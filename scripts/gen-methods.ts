@@ -91,7 +91,7 @@ const VIEW_OVERRIDE: Record<string, string> = {
 }
 
 function controlFor(_methodName: string, p: any): string {
-  if (FILE[p.name] && (p.name in FILE)) return 'file'
+  if (FILE[p.name]) return 'file'
   if (ENUMS[p.name]) return COMBOBOX.has(p.name) ? 'combobox' : 'select'
   if (p.type === 'boolean') return 'toggle'
   if (p.type === 'integer') return 'integer'
