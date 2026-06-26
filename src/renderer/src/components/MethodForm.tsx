@@ -3,8 +3,8 @@
 // Ported from src/renderer/lib/form-gen.js:6-43 (buildForm/collect).
 // collect() rules are VERBATIM from form-gen.js:26-40.
 
-import { forwardRef, useImperativeHandle, useRef } from 'react'
-import type { Method } from '../../../shared/methods.types'
+import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
+import type { Method, Param } from '../../../shared/methods.types'
 import { pickControl, coerceValue, type FormCtx } from './controls/index'
 
 // ---------------------------------------------------------------------------
@@ -22,27 +22,57 @@ interface MethodFormProps {
   ctx: FormCtx
 }
 
+// ---------------------------------------------------------------------------
+// getSliderDefault / getToggleDefault — mirror sliderControl/toggleControl
+// default logic so we can eagerly populate valuesRef at render time, closing
+// the useEffect timing window (fixes the "untouched slider/toggle undefined"
+// bug: valuesRef is pre-seeded so collect() never sees undefined for them).
+// ---------------------------------------------------------------------------
+function getSliderDefault(p: Param): number {
+  const raw = p.default !== '' && p.default != null ? Number(p.default) : 0.7
+  return Number.isNaN(raw) ? 0.7 : raw
+}
+
+function getToggleDefault(p: Param): boolean {
+  return String(p.default).toLowerCase() === 'true'
+}
+
 export const MethodForm = forwardRef<MethodFormHandle, MethodFormProps>(
   function MethodForm({ method, ctx }, ref) {
+    const params = method.params ?? []
+
     // Hold current values for all params, keyed by param name.
     // A ref is used so onChange callbacks are always up to date without
     // causing re-renders for every keystroke.
-    const valuesRef = useRef<Record<string, unknown>>({})
+    //
+    // Slider and Toggle params are pre-seeded with their defaults here at
+    // render time (not in a useEffect) so collect() never reads undefined
+    // for a control the user has never touched — mirroring form-gen.js where
+    // range.value / checkbox.checked always hold their default synchronously.
+    const initialValues: Record<string, unknown> = {}
+    for (const p of params) {
+      if (p.control === 'slider') initialValues[p.name] = getSliderDefault(p)
+      else if (p.control === 'toggle') initialValues[p.name] = getToggleDefault(p)
+    }
+    const valuesRef = useRef<Record<string, unknown>>(initialValues)
 
-    // Track rendered controls (we need one setState-driven re-render per
-    // param so the controlled components get an initial value).
-    // We use local React state via useState for the per-field values so
-    // the controls are properly controlled.
-    const params = method.params ?? []
+    // Store params in a ref so collect() always reads the current params even
+    // if the parent re-uses this mounted instance with a different method prop.
+    // This avoids a stale-closure bug where deps=[] would freeze collect() on
+    // the first-render params while valuesRef reflects newer field values.
+    const paramsRef = useRef<typeof params>(params)
+    paramsRef.current = params
 
     // Expose collect() to the parent via the forwarded ref.
+    // deps=[] is correct here because collect() reads from paramsRef.current
+    // (always fresh) and valuesRef.current (always fresh) — no stale closures.
     useImperativeHandle(
       ref,
       () => ({
         collect(): Record<string, unknown> {
           const out: Record<string, unknown> = {}
           const missing: string[] = []
-          for (const p of params) {
+          for (const p of paramsRef.current) {
             let val: unknown
             try {
               const raw = valuesRef.current[p.name]
@@ -64,17 +94,12 @@ export const MethodForm = forwardRef<MethodFormHandle, MethodFormProps>(
           return out
         },
       }),
-      // params is stable across the forwardRef render; this is intentional.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
       [],
     )
 
     // One local state object to hold display values (controlled inputs need
     // React state so they re-render when the user types).
-    // We use a separate useState per "key" would be messy; instead we use a
-    // single object in useState and a helper.
     const [displayValues, setDisplayValues] =
-      // initialise all params to undefined
       useFormValues(params.map((p) => p.name))
 
     function handleChange(name: string, v: unknown) {
@@ -97,6 +122,15 @@ export const MethodForm = forwardRef<MethodFormHandle, MethodFormProps>(
         {params.map((p) => {
           const id = `f-${method.name}-${p.name}`
           const Control = pickControl(p)
+          // For slider/toggle, seed the display value with the same default
+          // used in valuesRef so the control renders correctly on first paint.
+          const rawDisplay = displayValues[p.name]
+          const displayVal =
+            rawDisplay === undefined && p.control === 'slider'
+              ? getSliderDefault(p)
+              : rawDisplay === undefined && p.control === 'toggle'
+                ? getToggleDefault(p)
+                : rawDisplay
           return (
             <div key={p.name} className="field">
               <label htmlFor={id} className="field-label">
@@ -110,7 +144,7 @@ export const MethodForm = forwardRef<MethodFormHandle, MethodFormProps>(
               </label>
               <Control
                 param={p}
-                value={displayValues[p.name]}
+                value={displayVal}
                 onChange={(v) => handleChange(p.name, v)}
                 ctx={ctx}
                 id={id}
@@ -130,8 +164,6 @@ export const MethodForm = forwardRef<MethodFormHandle, MethodFormProps>(
 // useFormValues — tiny hook managing a Record<string, unknown> in state
 // so we avoid creating a useState per param.
 // ---------------------------------------------------------------------------
-import { useState } from 'react'
-
 function useFormValues(names: string[]) {
   const [values, setValues] = useState<Record<string, unknown>>(() => {
     const init: Record<string, unknown> = {}
