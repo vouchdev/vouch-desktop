@@ -12,10 +12,11 @@ All notable changes to vouch-desktop are documented here. The format follows
   jsonl` and exchanges newline-delimited JSON, correlating responses by `id`,
   with per-method timeouts (long ops get 10 min). A `Supervisor` health-polls
   `kb.status`, restarts the child with backoff, and surfaces process state.
-- **Lazy dual-solve.** An `HttpClient` spawns `vouch review-ui --allow-dual-solve`
-  only when the Dual-Solve view is opened, drives `/dual-solve/run|job|choose`,
-  and streams phase progress over the review-ui `/ws`. The review queue itself
-  runs over JSONL, so the rest of the app needs no `[web]` extra.
+- **Lazy dual-solve.** An `HttpClient` spawns
+  `vouch review-ui --allow-dual-solve --dual-solve-sandbox` only when the
+  Dual-Solve view is opened, drives `/dual-solve/run|job|choose`, and streams
+  phase progress over the review-ui `/ws`. The review queue itself runs over
+  JSONL, so the rest of the app needs no `[web]` extra.
 - **Data-driven forms.** A single form generator builds typed controls from a
   verified parameter catalog (`scripts/gen-methods.js` → `methods.json`):
   text/textarea, number/slider, toggle, tag input, JSON editor, enum select and

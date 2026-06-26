@@ -6,7 +6,8 @@
  * only started when the user opens the Dual-Solve view.
  *
  * Launch (verified): vouch review-ui --bind 127.0.0.1:PORT --no-open-browser
- *                    --kb <root> --allow-dual-solve  (tokenless on loopback)
+ *                    --kb <root> --allow-dual-solve --dual-solve-sandbox
+ *                    (tokenless on loopback)
  * Endpoints:  GET /healthz · POST /dual-solve/run · GET /dual-solve/job/{id}
  *             POST /dual-solve/choose · WS /ws (type:"dual_solve" frames)
  */
@@ -34,6 +35,8 @@ class HttpClient extends EventEmitter {
     this.launcher = launcher;
     this.root = opts.root;
     this.env = opts.env || {};
+    this.sandboxDualSolve = opts.sandboxDualSolve !== false;
+    this.sandboxImage = opts.sandboxImage || null;
     this.child = null;
     this.port = null;
     this.base = null;
@@ -57,7 +60,13 @@ class HttpClient extends EventEmitter {
       "--no-open-browser",
       "--kb", this.root,
     ];
-    if (allowDualSolve) args.push("--allow-dual-solve");
+    if (allowDualSolve) {
+      args.push("--allow-dual-solve");
+      if (this.sandboxDualSolve) {
+        args.push("--dual-solve-sandbox");
+        if (this.sandboxImage) args.push("--dual-solve-sandbox-image", this.sandboxImage);
+      }
+    }
     const child = spawn(this.launcher.cmd, args, {
       cwd: this.root,
       env: { ...process.env, VOUCH_KB_PATH: this.root.replace(/\/?$/, "") + "/.vouch",

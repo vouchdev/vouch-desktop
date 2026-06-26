@@ -124,7 +124,8 @@ const ctx = {
     const transports = (caps.transports || []).join(" ");
     return {
       gitRepo: ctx.state.root ? locator.isGitRepo(ctx.state.root) : false,
-      tools: locator.dualSolveTools(),
+      tools: locator.dualSolveTools({ sandbox: true }),
+      vouchSupportsSandbox: !!(ctx.launcher && ctx.launcher.supportsDualSolveSandbox),
       // review-ui needs the [web] extra; we can only be sure by trying to spawn,
       // but surface the capability hint when present.
       webHint: /review-ui|http/.test(transports),
@@ -133,8 +134,17 @@ const ctx = {
 
   async ensureHttp() {
     if (!ctx.state.root) { const e = new Error("no knowledge base is open"); e.code = "no_kb"; throw e; }
+    if (!ctx.launcher || !ctx.launcher.supportsDualSolveSandbox) {
+      const e = new Error("connected vouch does not support sandboxed dual-solve; point vouch-desktop at a vouch build with --dual-solve-sandbox");
+      e.code = "no_dual_solve_sandbox";
+      throw e;
+    }
     if (!ctx.http) {
-      ctx.http = new HttpClient(ctx.launcher, { root: ctx.state.root, env: { VOUCH_AGENT: locator.defaultAgent() } });
+      ctx.http = new HttpClient(ctx.launcher, {
+        root: ctx.state.root,
+        env: { VOUCH_AGENT: locator.defaultAgent() },
+        sandboxDualSolve: true,
+      });
       ctx.http.on("stderr", (l) => appendLog(ctx, "review-ui", l));
       ctx.http.on("dual_solve", (f) => {
         ctx.send("vouch:progress", f);

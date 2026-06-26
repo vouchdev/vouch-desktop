@@ -37,12 +37,13 @@ export function mountDualSolve(host, { state } = {}) {
   api.ds.preconditions().then((pre) => {
     const probs = [];
     if (!pre.gitRepo) probs.push("the KB must live inside a git repository");
+    if (!pre.vouchSupportsSandbox) probs.push("the connected vouch does not support sandboxed dual-solve");
     if (pre.tools && !pre.tools.ok) probs.push("missing on PATH: " + pre.tools.missing.join(", "));
     if (probs.length) {
       runBtn.disabled = true;
       mount(notice, el("div", { class: "warnbox" },
         el("strong", {}, "dual-solve unavailable — "), probs.join("; "),
-        el("div", { class: "muted small" }, "dual-solve runs the vouch review-ui (needs the [web] extra) and shells out to git/gh/claude/codex.")));
+        el("div", { class: "muted small" }, "dual-solve runs the vouch review-ui (needs the [web] extra) and uses Docker sandbox image ", el("code", {}, (pre.tools && pre.tools.image) || "vouch/coder:latest"), ".")));
     }
   }).catch(() => {});
 

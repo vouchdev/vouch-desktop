@@ -170,7 +170,7 @@ No raw `ipcRenderer`, no `require`, no `process` leak into the renderer. The eve
 
 - **First run:** empty-state screen with two actions — **Open existing KB** (native directory picker; we validate `.vouch/` exists by walking the chosen dir, matching `discover_root`) and **Initialize a new KB here** (picker → `vouch init <root>`).
 - **Recent KBs:** `kb-store` keeps an MRU list; the tray and a top-bar dropdown switch between them. Switching tears down both children and re-runs the open sequence against the new root.
-- **Dual-solve constraint:** the HTTP child with `--allow-dual-solve` calls `ds.repo_root` at construction and **fails fast outside a git repo**. So the Dual-Solve view is only enabled when the KB root is itself inside a git working tree (main checks `git rev-parse` via the locator's git probe). Otherwise the view shows a "dual-solve requires the KB to live in a git repo (plus git/gh/claude/codex on PATH)" notice.
+- **Dual-solve constraint:** the HTTP child with `--allow-dual-solve --dual-solve-sandbox` calls `ds.repo_root` at construction and **fails fast outside a git repo**. So the Dual-Solve view is only enabled when the KB root is itself inside a git working tree (main checks `git rev-parse` via the locator's git probe). Otherwise the view shows a "dual-solve requires the KB to live in a git repo (plus git/gh/docker and the vouch/coder image)" notice.
 - We pin discovery with `VOUCH_KB_PATH` rather than relying on cwd, so the choice is launcher-independent and robust.
 
 ---
@@ -212,7 +212,7 @@ Sequence, exactly mirroring the documented flow, all from main with the HTTP chi
 3. **Choose:** renderer → `vouch.http.dualSolveChoose({job_id, winner:'claude'|'codex'|null, reason?})`. `409` if status ≠ `ready`. On success the winner's diff is recorded as a Source and up to 3 **pending** claims are proposed; `{kept_branch, proposed_ids}` returned.
 4. **Approve (separate):** the `proposed_ids` land in the normal queue. The user reviews them in the Review view via the gate endpoints. **Dual-solve never auto-approves** — the UI makes that explicit ("3 claims proposed — review them in the queue").
 
-Caveats baked into the UI: single job slot (polling an old `job_id` 404s — we keep only the current one), engines run sequentially (multi-minute; show a spinner + elapsed timer), and the run button is disabled while a job is `running`/`finalizing`. A pre-flight `/healthz` + a `git/gh/claude/codex on PATH` probe gates the whole view.
+Caveats baked into the UI: single job slot (polling an old `job_id` 404s — we keep only the current one), engines run sequentially (multi-minute; show a spinner + elapsed timer), and the run button is disabled while a job is `running`/`finalizing`. A pre-flight `/healthz` + a sandbox probe (`git`/`gh`/`docker` on PATH and `vouch/coder:latest` available) gates the whole view.
 
 ### 2.5 Surfacing the websockets to the renderer
 
@@ -539,7 +539,7 @@ vouch-desktop/
 - **R1 — Bundling/freezing vouch (highest).** Does PyInstaller cleanly freeze `vouch[web]` (FastAPI/uvicorn/websockets/jinja2/multipart) cross-platform? Embeddings extras are heavy and may not freeze well. **De-risk in Phase 0** with a spike on all three OSes; fall back to "detect installed vouch + guided pipx" if freezing the web stack proves brittle.
 - **R2 — Distribution name (`vouch` vs `vouch-kb[web]`).** Code error strings disagree with `pyproject`. The pipx wizard must use the published name. **Verify before any installer ships** (probe `pip index`).
 - **R3 — JSONL long-ops + timeouts.** `index_rebuild`, `reindex_embeddings`, `export`, `import_apply` can run long; the generic 30 s timeout is wrong for them. Need per-method timeout overrides and a "still working" UI.
-- **R4 — review-ui `[web]` extra availability + dual-solve preconditions.** If `[web]` isn't installed the HTTP child won't start; if not in a git repo (or git/gh/claude/codex missing) dual-solve fails at construction. Capability + PATH probing must gate the UI cleanly.
+- **R4 — review-ui `[web]` extra availability + dual-solve preconditions.** If `[web]` isn't installed the HTTP child won't start; if not in a git repo (or git/gh/docker/image missing) dual-solve fails at construction. Capability + PATH probing must gate the UI cleanly.
 - **R5 — WS auth from a native client.** No HttpOnly cookie; must use `?token=`; `4401` handling and reconnect. Lower risk but easy to get wrong.
 
 ### Phase 0 — Spikes (de-risk R1, R2, R4)
