@@ -12,7 +12,8 @@
 import { spawn } from 'node:child_process'
 import * as readline from 'node:readline'
 import { EventEmitter } from 'node:events'
-import type { Launcher } from './vouch-locator'
+/** Minimal subset of a Launcher that JsonlClient actually uses. */
+type LauncherLike = { cmd: string; baseArgs: string[] }
 
 export const DEFAULT_TIMEOUT_MS = 30_000
 export const LONG_TIMEOUT_MS = 10 * 60_000 // index_rebuild, reindex_embeddings, export, ...
@@ -21,14 +22,14 @@ const STDERR_RING = 400 // lines kept for diagnostics
 type VouchErr = Error & { code?: string; traceback?: string }
 
 type PendingEntry = {
-  resolve: (v: any) => void
+  resolve: (v: unknown) => void
   reject: (e: Error) => void
   timer: ReturnType<typeof setTimeout>
   method: string
 }
 
 export class JsonlClient extends EventEmitter {
-  private launcher: Launcher
+  private launcher: LauncherLike
   private root: string
   private env: Record<string, string>
   private longMethods: Set<string>
@@ -41,7 +42,7 @@ export class JsonlClient extends EventEmitter {
   private _stopping: boolean
 
   constructor(
-    launcher: Launcher,
+    launcher: LauncherLike,
     opts: { root: string; env?: Record<string, string>; longMethods?: Set<string> }
   ) {
     super()
@@ -62,8 +63,8 @@ export class JsonlClient extends EventEmitter {
     return this._alive
   }
 
-  get pid(): number | null {
-    return this.child ? (this.child.pid ?? null) : null
+  get pid(): number | undefined | null {
+    return this.child ? this.child.pid : null
   }
 
   get stderrTail(): string[] {
@@ -74,8 +75,8 @@ export class JsonlClient extends EventEmitter {
     if (this.child) return
     this._stopping = false
     const args = [...this.launcher.baseArgs, 'serve', '--transport', 'jsonl']
-    const env: Record<string, string> = {
-      ...process.env as Record<string, string>,
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
       VOUCH_KB_PATH: this.root.replace(/\/?$/, '') + '/.vouch',
       VOUCH_AGENT: this.env.VOUCH_AGENT || 'vouch-desktop',
       VOUCH_LOG_FORMAT: 'json',
@@ -143,8 +144,8 @@ export class JsonlClient extends EventEmitter {
    * Call a method. Resolves with the raw `result`, rejects with an Error whose
    * `.code` carries the vouch error code.
    */
-  call<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
+  call(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+    return new Promise<unknown>((resolve, reject) => {
       if (!this.child || !this._alive) {
         const e: VouchErr = new Error('vouch process is not running')
         e.code = 'process_down'
@@ -158,7 +159,7 @@ export class JsonlClient extends EventEmitter {
         e.code = 'timeout'
         reject(e)
       }, timeoutMs)
-      this._pending.set(id, { resolve: resolve as (v: any) => void, reject, timer, method })
+      this._pending.set(id, { resolve, reject, timer, method })
       const payload = JSON.stringify({ id, method, params }) + '\n'
       try {
         this.child.stdin!.write(payload)
