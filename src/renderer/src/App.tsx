@@ -9,32 +9,16 @@ import Topbar from './components/Topbar'
 import StatusBar from './components/StatusBar'
 import EmptyState from './components/EmptyState'
 import Drawer from './components/Drawer'
-import Placeholder from './components/Placeholder'
 import { VIEWS } from './components/Rail'
+import { viewBlurb } from './views/blurbs'
+import { registry } from './views/registry'
+import { useOnOpen } from './lib/useOnOpen'
 
 // ---------------------------------------------------------------------------
-// Helpers (mirrors app.js:390, app.js:135-149)
+// Helpers (mirrors app.js:390)
 // ---------------------------------------------------------------------------
 function basename(p: string): string {
   return (p || '').replace(/\/+$/, '').split('/').pop() || p
-}
-
-const VIEW_BLURBS: Record<string, string> = {
-  dashboard: 'health, counts, and review throughput for this knowledge base.',
-  search: 'retrieve context and synthesize cited answers from approved claims.',
-  browse: 'list and open claims, pages, entities, relations, and sources.',
-  propose: 'everything you create here enters the review queue — nothing is durable until approved.',
-  review: 'approve, reject, and run lifecycle operations. this is the gate.',
-  sessions: 'start a working session, volunteer context, and crystallize learnings.',
-  graph: 'neighbors, provenance (why / trace / impact), and graph export.',
-  maintenance: 'index, lint, doctor, embeddings, and integrity checks.',
-  'export-import': 'move a knowledge base between repos as a verifiable bundle.',
-  audit: 'the authoritative review-decision timeline.',
-  'dual-solve': 'run claude + codex on one issue, compare diffs, pick a winner — proposed to the kb.',
-}
-
-function viewBlurb(id: string): string {
-  return VIEW_BLURBS[id] ?? ''
 }
 
 // ---------------------------------------------------------------------------
@@ -117,8 +101,14 @@ function Shell() {
     navigate: (v) => actions.navigate(v),
   })
 
+  // onOpen — opens a KB object in the drawer (app.js:288-314)
+  const onOpen = useOnOpen({ openDrawer })
+
   // Determine the current view label for the view-head
   const currentView = VIEWS.find((v) => v.id === state.view)
+
+  // Look up the component for the current view (fall back to dashboard)
+  const ViewComponent = registry[state.view] ?? registry['dashboard']
 
   return (
     <>
@@ -135,7 +125,7 @@ function Shell() {
                 <p className="muted">{viewBlurb(state.view)}</p>
               </div>
               <div className="view-body">
-                <Placeholder name={state.view} />
+                <ViewComponent onOpen={onOpen} />
               </div>
             </>
           ) : (
