@@ -74,6 +74,14 @@ export default function Dashboard() {
   useEffect(() => {
     let cancelled = false
 
+    // Reset to fresh loading state whenever root or capMethods change,
+    // matching the original app.js behaviour that always starts from a cleared
+    // DOM node (no stale data visible while the new KB loads).
+    setLoading(true)
+    setStatusRows(null)
+    setStatusErr(null)
+    setStatsRows(null)
+
     async function load() {
       // status
       try {
@@ -88,7 +96,8 @@ export default function Dashboard() {
         if (!cancelled) setStatusErr((e as Error).message)
       }
 
-      // stats (if available)
+      // stats (if available) — read capMethods from the effect's own closure
+      // so we never use a stale snapshot from a previous render.
       if (isAvailable(state, 'kb.stats')) {
         try {
           const st = await api.call<unknown>('kb.stats', { days: 30 })
@@ -103,8 +112,7 @@ export default function Dashboard() {
 
     void load()
     return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.root])
+  }, [state.root, state.capMethods])
 
   return (
     <>
