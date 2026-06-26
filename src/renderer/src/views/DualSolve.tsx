@@ -5,7 +5,7 @@
 // (which proposes its rationale to the kb through the review gate — nothing is
 // auto-approved).
 
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import * as api from '../lib/client'
 import { Diff } from '../components/Diff'
 import type { ProgressFrame } from '../../../shared/ipc'
@@ -112,10 +112,19 @@ export default function DualSolve() {
   dsRef.current = ds
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const progressRef = useRef<HTMLPreElement | null>(null)
+  // Unmount guard — set to false on cleanup so in-flight async paths skip setState
+  const mountedRef = useRef(true)
+
+  // Mark unmounted so in-flight async callbacks skip setState
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   // Preconditions check on mount
   useEffect(() => {
     api.ds.preconditions().then((pre) => {
+      if (!mountedRef.current) return
       const probs: string[] = []
       if (!pre.gitRepo) probs.push('the KB must live inside a git repository')
       if (!pre.vouchSupportsSandbox)
@@ -139,7 +148,9 @@ export default function DualSolve() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Live progress subscription — mirrors module-level unsub in dualsolve.js
+  // Live progress subscription — mirrors module-level unsub in dualsolve.js.
+  // Uses loadJobRef so the closure always invokes the latest loadJob without
+  // being captured as a stale value at mount time.
   useEffect(() => {
     const unsub = api.on('vouch:progress', (f: ProgressFrame) => {
       const cur = dsRef.current
@@ -147,7 +158,7 @@ export default function DualSolve() {
       if (f.event === 'progress') {
         dispatch({ type: 'PUSH_PROGRESS', msg: f.message ?? '' })
       } else if (f.event === 'ready' || f.event === 'done') {
-        loadJob()
+        loadJobRef.current()
       } else if (f.event === 'error') {
         setResultEl(<ErrBox msg={f.message || 'run failed'} />)
         setRunning(false)
@@ -156,7 +167,6 @@ export default function DualSolve() {
     return () => {
       try { unsub() } catch { /* noop */ }
     }
-  // loadJob is stable (defined below and reads via refs); no deps needed
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -180,17 +190,15 @@ export default function DualSolve() {
     pollTimerRef.current = null
   }
 
-  function startPolling() {
-    stopPolling()
-    pollTimerRef.current = setInterval(loadJob, 2000)
-    loadJob()
-  }
-
-  async function loadJob() {
+  // loadJob reads all state through refs/stable setters so it is safe to
+  // memoise with an empty dep array.  A loadJobRef lets the vouch:progress
+  // effect (mounted once) always call the current version.
+  const loadJob = useCallback(async () => {
     const jobId = dsRef.current.id
     if (!jobId) return
     try {
       const j = await api.ds.job(jobId)
+      if (!mountedRef.current) return
       const serverProgress = Array.isArray(j.progress) ? (j.progress as string[]) : null
       if (serverProgress && serverProgress.length > dsRef.current.progress.length) {
         dispatch({ type: 'SET_PROGRESS', msgs: serverProgress })
@@ -201,7 +209,9 @@ export default function DualSolve() {
       }
       dispatch({ type: 'SET_JOB', job: j })
       const status = typeof j.status === 'string' ? j.status : ''
-      if (status === 'ready') { stopPolling() }
+      // Mirror dualsolve.js line 102: ready → stopPolling + setRunning(false) so
+      // form re-enables while the choose bar is visible.
+      if (status === 'ready') { stopPolling(); setRunning(false) }
       if (status === 'done') { stopPolling(); renderDone(j); setRunning(false) }
       if (status === 'error') {
         stopPolling()
@@ -209,8 +219,21 @@ export default function DualSolve() {
         setRunning(false)
       }
     } catch (e) {
+      if (!mountedRef.current) return
       setResultEl(<ErrBox msg={e instanceof Error ? e.message : String(e)} />)
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Stable ref so the mount-time vouch:progress closure always calls the
+  // latest loadJob (avoids stale closure without adding loadJob to the effect deps).
+  const loadJobRef = useRef(loadJob)
+  loadJobRef.current = loadJob
+
+  function startPolling() {
+    stopPolling()
+    pollTimerRef.current = setInterval(() => loadJobRef.current(), 2000)
+    loadJobRef.current()
   }
 
   // -------------------------------------------------------------------------
@@ -265,11 +288,13 @@ export default function DualSolve() {
     dispatch({ type: 'PUSH_PROGRESS', msg: 'starting dual-solve server…' })
     try {
       await api.ds.ensure()
+      if (!mountedRef.current) return
       const r = await api.ds.run({
         issue_url: issueUrl.trim(),
         claude_effort: claudeEffort,
         codex_effort: codexEffort,
       })
+      if (!mountedRef.current) return
       dispatch({ type: 'SET_ID', id: r.job_id })
       dispatch({
         type: 'PUSH_PROGRESS',
@@ -277,12 +302,17 @@ export default function DualSolve() {
       })
       startPolling()
     } catch (e2) {
+      if (!mountedRef.current) return
       setResultEl(<ErrBox msg={e2 instanceof Error ? e2.message : String(e2)} />)
       setRunning(false)
     }
   }
 
   async function choose(winner: string | null) {
+    // Mirror dualsolve.js line 143: clear(chooseBar) runs synchronously before
+    // the await so the buttons vanish immediately, preventing double-submit.
+    // We achieve this by advancing status to 'done' before the API call.
+    dispatch({ type: 'SET_JOB', job: { status: 'done' } })
     setResultEl(
       <div className="spinner-row">
         <span className="spinner" />
@@ -290,11 +320,12 @@ export default function DualSolve() {
       </div>,
     )
     try {
-      const r = await api.ds.choose({ job_id: ds.id, winner, reason: reason.trim() })
-      // Mark as done so the choose bar disappears
+      const r = await api.ds.choose({ job_id: dsRef.current.id, winner, reason: reason.trim() })
+      if (!mountedRef.current) return
       dispatch({ type: 'SET_JOB', job: { ...r, status: 'done' } })
       renderDone(r)
     } catch (e) {
+      if (!mountedRef.current) return
       setResultEl(<ErrBox msg={e instanceof Error ? e.message : String(e)} />)
     }
   }
