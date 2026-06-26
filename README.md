@@ -77,8 +77,8 @@ npm run smoke <kbRoot># exercise the JSONL bridge against a real vouch binary
 ```
 
 `src/catalog/methods.json` is the verified surface catalog (method names,
-parameters, types, enum sets) extracted from vouch's source. `gen-methods.js`
-enriches it into `src/renderer/data/methods.json`, which drives the form
+parameters, types, enum sets) extracted from vouch's source. `scripts/gen-methods.ts`
+enriches it and writes `src/shared/methods.gen.ts`, which drives the form
 generator. Regenerate it when vouch's surface changes.
 
 ## Package

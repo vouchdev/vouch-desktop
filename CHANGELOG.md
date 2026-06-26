@@ -18,7 +18,7 @@ All notable changes to vouch-desktop are documented here. The format follows
   phase progress over the review-ui `/ws`. The review queue itself runs over
   JSONL, so the rest of the app needs no `[web]` extra.
 - **Data-driven forms.** A single form generator builds typed controls from a
-  verified parameter catalog (`scripts/gen-methods.js` → `methods.json`):
+  verified parameter catalog (`scripts/gen-methods.ts` → `src/shared/methods.gen.ts`):
   text/textarea, number/slider, toggle, tag input, JSON editor, enum select and
   combobox (option lists taken from vouch's own model enums), native file/save
   pickers, and a search-backed id typeahead for reference params.
