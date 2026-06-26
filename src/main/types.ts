@@ -28,7 +28,7 @@ interface NotifierLike {
 }
 
 export interface AppCtx {
-  store: KbStore
+  store: KbStore | null
   win: BrowserWindow | null
   tray: TrayHandle | null
   notifier: NotifierLike | null

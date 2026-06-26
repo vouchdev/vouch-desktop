@@ -17,7 +17,7 @@ interface TrayCtx {
   store: {
     get(key: 'recentRoots'): Array<{ root: string }> | null | undefined
     prefs: Prefs
-  }
+  } | null
   win: BrowserWindow | null
   jsonl: { alive: boolean } | null
   logDir: string | null
@@ -65,7 +65,7 @@ export function installTray(ctx: TrayCtx): TrayHandle | null {
   const state: { root: string | null; pending: number | null } = { root: null, pending: null }
 
   function rebuild(): void {
-    const recent = (ctx.store.get('recentRoots') || []).slice(0, 8)
+    const recent = (ctx.store!.get('recentRoots') || []).slice(0, 8)
     const menu = Menu.buildFromTemplate([
       { label: state.root ? `KB: ${path.basename(state.root)}` : 'No KB open', enabled: false },
       state.pending != null
@@ -175,7 +175,7 @@ export class Notifier {
   }
 
   private _enabled(key: keyof Prefs): boolean {
-    return Notification.isSupported() && this.ctx.store.prefs[key]
+    return Notification.isSupported() && !!this.ctx.store?.prefs[key]
   }
 
   private _notify(title: string, body: string, onClick?: () => void): void {

@@ -37,7 +37,7 @@ export function registerIpc(ctx: AppCtx): void {
   // --- KB lifecycle ----------------------------------------------------------
   h('vouch:openKb', (arg) => { const { root } = arg as { root: string }; return ctx.openKb(root) })
   h('vouch:initKb', (arg) => { const { root } = arg as { root: string }; return ctx.initKb(root) })
-  h('vouch:recentRoots', () => ctx.store.get('recentRoots') || [])
+  h('vouch:recentRoots', () => ctx.store!.get('recentRoots') || [])
   h('vouch:capabilities', () => ctx.state.capabilities)
   h('vouch:status', () => {
     if (!ctx.jsonl || !ctx.jsonl.alive) {
@@ -57,11 +57,11 @@ export function registerIpc(ctx: AppCtx): void {
   })
 
   // --- prefs -----------------------------------------------------------------
-  h('vouch:getPrefs', () => ctx.store.prefs)
+  h('vouch:getPrefs', () => ctx.store!.prefs)
   h('vouch:setPref', (arg) => {
     const { key, value } = arg as { key: keyof Prefs; value: boolean }
-    ctx.store.setPref(key, value)
-    return ctx.store.prefs
+    ctx.store!.setPref(key, value)
+    return ctx.store!.prefs
   })
 
   // --- native pickers --------------------------------------------------------

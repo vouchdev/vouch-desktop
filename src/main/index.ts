@@ -1,4 +1,3 @@
-"use strict"
 /*
  * index.ts — app entry. Owns the app context (ctx): the vouch launcher, the
  * JSONL workhorse child + supervisor, the lazy dual-solve HTTP child, the
@@ -17,7 +16,7 @@ import * as locator from './vouch-locator'
 import { registerIpc } from './ipc'
 import { installTray, Notifier } from './tray'
 import type { AppCtx } from './types'
-import methods from '../shared/methods.gen'
+import type { Capabilities, KbPayload } from '../shared/ipc'
 
 type VouchErr = Error & { code?: string; traceback?: string }
 
@@ -28,11 +27,16 @@ const LONG_METHODS = new Set([
 ])
 
 function loadMethodNames(): Set<string> {
-  return new Set(methods.map((m) => m.name))
+  try {
+    const p = join(__dirname, '..', 'renderer', 'data', 'methods.json')
+    return new Set((JSON.parse(fs.readFileSync(p, 'utf8')) as { name: string }[]).map((m) => m.name))
+  } catch {
+    return new Set()
+  }
 }
 
 const ctx: AppCtx = {
-  store: null as unknown as KbStore,
+  store: null,
   win: null,
   tray: null,
   notifier: null,
@@ -52,7 +56,7 @@ const ctx: AppCtx = {
   resolveLauncher() {
     const bundledDir = join(process.resourcesPath || '', 'vouch')
     ctx.launcher = locator.resolveVouch({
-      configuredPath: ctx.store.get('vouchPath') || undefined,
+      configuredPath: ctx.store!.get('vouchPath') || undefined,
       bundledDir: fs.existsSync(bundledDir) ? bundledDir : undefined,
     })
     return ctx.launcher
@@ -101,13 +105,13 @@ const ctx: AppCtx = {
     try { status = await ctx.jsonl!.call('kb.status', {}) } catch { /* tolerate bad data */ }
 
     ctx.state.root = root
-    ctx.state.capabilities = capabilities
-    ctx.store.recordRoot(root)
+    ctx.state.capabilities = capabilities as Capabilities
+    ctx.store!.recordRoot(root)
     ctx.supervisor.start()
     ctx.tray && ctx.tray.setRoot(root)
     const payload = { root, capabilities, status, gitRepo: locator.isGitRepo(root) }
     ctx.send('vouch:kb', payload)
-    return payload as import('../shared/ipc').KbPayload
+    return payload as KbPayload
   },
 
   async initKb(root: string) {
@@ -175,7 +179,7 @@ function appendLog(c: AppCtx, tag: string, line: string): void {
 }
 
 function createWindow(): BrowserWindow {
-  const bounds = ctx.store.get('window') || { width: 1280, height: 860 }
+  const bounds = ctx.store!.get('window') || { width: 1280, height: 860 }
   const win = new BrowserWindow({
     width: (bounds as { width: number; height: number }).width,
     height: (bounds as { width: number; height: number }).height,
@@ -200,8 +204,8 @@ function createWindow(): BrowserWindow {
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else win.loadFile(join(__dirname, '../renderer/index.html'))
   win.on('close', (e) => {
-    ctx.store.set('window', { width: win.getBounds().width, height: win.getBounds().height })
-    if (ctx.store.prefs.closeToTray && !(app as unknown as { isQuitting?: boolean }).isQuitting) {
+    ctx.store!.set('window', { width: win.getBounds().width, height: win.getBounds().height })
+    if (ctx.store!.prefs.closeToTray && !app.isQuitting) {
       e.preventDefault()
       win.hide()
     }
@@ -247,14 +251,14 @@ if (!gotLock) {
         }
         console.log('SMOKE views-visited:', n)
         console.log('SMOKE renderer-errors:', errors.length, JSON.stringify(errors.slice(0, 25)))
-        ;(app as unknown as { isQuitting?: boolean }).isQuitting = true; app.quit()
+        app.isQuitting = true; app.quit()
       })
       return
     }
 
     // auto-open the last KB if configured and still valid
-    const last = ctx.store.lastRoot
-    if (ctx.store.prefs.autoOpenLast && last && locator.hasKb(last)) {
+    const last = ctx.store!.lastRoot
+    if (ctx.store!.prefs.autoOpenLast && last && locator.hasKb(last)) {
       ctx.win.webContents.once('did-finish-load', () => {
         ctx.openKb(last!).catch((err: VouchErr) => ctx.send('vouch:kb', { error: err.message, code: err.code }))
       })
@@ -267,7 +271,7 @@ if (!gotLock) {
   })
 
   app.on('before-quit', async (e) => {
-    ;(app as unknown as { isQuitting?: boolean }).isQuitting = true
+    app.isQuitting = true
     if (ctx.jsonl || ctx.http) {
       e.preventDefault()
       await ctx.teardownChildren()
@@ -277,7 +281,7 @@ if (!gotLock) {
 
   // we manage our own lifecycle (tray); don't quit on all-windows-closed
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin' && !ctx.store.prefs.closeToTray) app.quit()
+    if (process.platform !== 'darwin' && !ctx.store?.prefs.closeToTray) app.quit()
   })
 }
 
