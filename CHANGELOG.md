@@ -3,7 +3,7 @@
 All notable changes to vouch-desktop are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] — 2026-06-26
+## [1.0.0] — 2026-06-26
 
 ### Changed
 - **Reshaped to React + TypeScript + electron-vite.** The renderer is rebuilt as
