@@ -9,6 +9,7 @@ import { useVouch, isAvailable } from '../lib/VouchContext'
 import { MethodForm, type MethodFormHandle } from './MethodForm'
 import type { FormCtx } from './controls/index'
 import * as api from '../lib/client'
+import { ResultView } from './results/ResultView'
 
 // ---------------------------------------------------------------------------
 // toErrLike — safe conversion from unknown catch value to ErrLike
@@ -81,7 +82,7 @@ interface MethodCardProps {
   onOpen: OnOpen
 }
 
-export default function MethodCard({ method, onOpen: _onOpen }: MethodCardProps) {
+export default function MethodCard({ method, onOpen }: MethodCardProps) {
   const { state, actions } = useVouch()
   const avail = isAvailable(state, method.name)
 
@@ -169,8 +170,7 @@ export default function MethodCard({ method, onOpen: _onOpen }: MethodCardProps)
         )}
         {error && <ErrorBox err={error} />}
         {hasResult && !running && !error && (
-          // TODO(U6): replace with <ResultView result={result} onOpen={onOpen} />
-          <pre className="mono small">{JSON.stringify(result, null, 2)}</pre>
+          <ResultView result={result} onOpen={onOpen} />
         )}
       </div>
     </div>

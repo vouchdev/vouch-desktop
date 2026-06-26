@@ -120,18 +120,20 @@ describe('MethodCard — successful run', () => {
     vi.spyOn(api, 'call').mockResolvedValue({ answer: 42 })
   })
 
-  it('shows JSON result after successful run', async () => {
+  it('shows result after successful run', async () => {
     render(<MethodCard method={simpleMethod} onOpen={noOpOnOpen} />)
     fillQuery('hello')
     fireEvent.click(screen.getByRole('button', { name: /run/i }))
-    await waitFor(() => expect(screen.getByText(/"answer": 42/)).toBeTruthy())
+    // { answer: 42 } is rendered via ResultView synthesis path → synth-prose contains "42"
+    await waitFor(() => expect(document.querySelector('.synth-prose')).not.toBeNull())
+    expect(document.querySelector('.synth-prose')!.textContent).toBe('42')
   })
 
   it('calls actions.refreshPending() when method.mutates is true', async () => {
     render(<MethodCard method={mutatingMethod} onOpen={noOpOnOpen} />)
     fillQuery('hello')
     fireEvent.click(screen.getByRole('button', { name: /run/i }))
-    await waitFor(() => expect(screen.getByText(/"answer": 42/)).toBeTruthy())
+    await waitFor(() => expect(document.querySelector('.synth-prose')).not.toBeNull())
     const { actions } = useVouch()
     expect(actions.refreshPending).toHaveBeenCalledOnce()
   })
@@ -140,7 +142,7 @@ describe('MethodCard — successful run', () => {
     render(<MethodCard method={simpleMethod} onOpen={noOpOnOpen} />)
     fillQuery('hello')
     fireEvent.click(screen.getByRole('button', { name: /run/i }))
-    await waitFor(() => expect(screen.getByText(/"answer": 42/)).toBeTruthy())
+    await waitFor(() => expect(document.querySelector('.synth-prose')).not.toBeNull())
     const { actions } = useVouch()
     expect(actions.refreshPending).not.toHaveBeenCalled()
   })
@@ -247,7 +249,8 @@ describe('MethodCard — re-run clears previous result', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /run/i }))
     })
-    await waitFor(() => expect(screen.getByText(/"first": true/)).toBeTruthy())
+    // { first: true } falls to JsonTree; jt-key renders "first: "
+    await waitFor(() => expect(screen.getByText(/first/)).toBeTruthy())
 
     // Second run — button is named 'Run' again (not 'running…') at this point
     const btn = screen.getByRole('button', { name: /run/i })
@@ -256,7 +259,7 @@ describe('MethodCard — re-run clears previous result', () => {
     })
 
     // After the second run completes, only the second result should be shown
-    await waitFor(() => expect(screen.getByText(/"second": true/)).toBeTruthy())
-    expect(screen.queryByText(/"first": true/)).toBeNull()
+    await waitFor(() => expect(screen.getByText(/second/)).toBeTruthy())
+    expect(screen.queryByText(/first/)).toBeNull()
   })
 })

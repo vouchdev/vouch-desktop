@@ -7,6 +7,7 @@
 // KB content goes through React text children (JSX escapes it) — never
 // dangerouslySetInnerHTML. Behavior is an exact faithful port of the JS source.
 
+import { type ReactNode } from 'react'
 import { truncate, timeAgo } from '../../lib/format'
 import {
   Pill,
@@ -198,7 +199,7 @@ export function RelationRow({ r, onOpen }: RelationRowProps): JSX.Element {
 // ---------------------------------------------------------------------------
 interface SourceCardProps {
   s: Record<string, unknown>
-  onOpen: OnOpen
+  onOpen?: OnOpen
 }
 
 export function SourceCard({ s, onOpen: _onOpen }: SourceCardProps): JSX.Element {
@@ -232,7 +233,7 @@ export function SourceCard({ s, onOpen: _onOpen }: SourceCardProps): JSX.Element
 interface ProposalCardProps {
   p: Record<string, unknown>
   onOpen: OnOpen
-  actions?: (p: Record<string, unknown>) => JSX.Element
+  actions?: (p: Record<string, unknown>) => ReactNode
 }
 
 export function ProposalCard({ p, onOpen: _onOpen, actions }: ProposalCardProps): JSX.Element {
@@ -241,7 +242,7 @@ export function ProposalCard({ p, onOpen: _onOpen, actions }: ProposalCardProps)
     <div className="card proposal">
       <div className="card-head">
         <Pill text="proposal" cls="k-prop" />
-        <Pill text={String(p.kind ?? payload.kind ?? '?')} cls="t" />
+        <Pill text={String(p.kind || payload.kind || '?')} cls="t" />
         {p.status ? <Pill text={String(p.status)} cls={`s-${p.status}`} /> : null}
         <span className="spacer" />
         <code className="cid">{String(p.proposal_id ?? p.id ?? '')}</code>
@@ -278,7 +279,7 @@ export function ProposeResult({ r, onOpen }: ProposeResultProps): JSX.Element {
     <div className="card good">
       <div className="card-head">
         <Pill text="proposed" cls="k-prop" />
-        <Pill text={String(r.kind ?? '?')} cls="t" />
+        <Pill text={String(r.kind || '?')} cls="t" />
         {r.status ? <Pill text={String(r.status)} cls={`s-${r.status}`} /> : null}
       </div>
       <p>
