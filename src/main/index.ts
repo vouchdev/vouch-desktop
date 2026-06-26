@@ -17,6 +17,7 @@ import { registerIpc } from './ipc'
 import { installTray, Notifier } from './tray'
 import type { AppCtx } from './types'
 import type { Capabilities, KbPayload } from '../shared/ipc'
+import methods from '../shared/methods.gen'
 
 type VouchErr = Error & { code?: string; traceback?: string }
 
@@ -27,12 +28,8 @@ const LONG_METHODS = new Set([
 ])
 
 function loadMethodNames(): Set<string> {
-  try {
-    const p = join(__dirname, '..', 'renderer', 'data', 'methods.json')
-    return new Set((JSON.parse(fs.readFileSync(p, 'utf8')) as { name: string }[]).map((m) => m.name))
-  } catch {
-    return new Set()
-  }
+  // electron-vite build: read the generated catalog directly (no file read).
+  return new Set(methods.map((m) => m.name))
 }
 
 const ctx: AppCtx = {
