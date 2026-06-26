@@ -1,5 +1,0 @@
-{
-  "private": true,
-  "type": "module",
-  "//": "marks the renderer sources as ES modules for tooling; Electron loads them via <script type=module> over file:// regardless."
-}
