@@ -3,6 +3,24 @@
 All notable changes to vouch-desktop are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-06-26
+
+### Changed
+- **Reshaped to React + TypeScript + electron-vite.** The renderer is rebuilt as
+  React 18 components (`src/renderer/src/`); main and preload are converted from
+  plain JS to TypeScript. electron-vite replaces the buildless setup, producing
+  three typed targets (main → CJS, preload → CJS, renderer → React/ESM).
+- **Typed IPC contract.** `src/shared/ipc.ts` declares the `VouchApi` interface
+  and all channel payload/return types; main, preload, and renderer share it as a
+  single source of truth. No behavior change — same channels, same semantics.
+- **Generated typed catalog.** `scripts/gen-methods.ts` now emits
+  `src/shared/methods.gen.ts` (a typed `Method[]` array + a `MethodName` union)
+  instead of a plain JSON file. The generator's `enrich()` function is unit-tested.
+- All 11 views, the dark theme, the form generator, result renderers, review gate,
+  and dual-solve runner are faithful ports — **behavior unchanged**.
+- Tests migrated to Vitest; 85 tests covering catalog, gen-methods, vouch-locator,
+  http-client, MethodForm collect parity, controls, and MethodCard.
+
 ## [0.1.0] — 2026-06-26
 
 ### Added

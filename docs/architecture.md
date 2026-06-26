@@ -342,14 +342,30 @@ The operator never sees a shell:
 
 ## 5. Tech choices, build, packaging, locating vouch
 
-### 5.1 Renderer build: light Vite (recommended) over buildless
+### 5.1 Renderer build: electron-vite + React + TypeScript (realized)
 
-**Recommendation: a light Vite + vanilla-TS (or Preact) setup, not a heavy framework and not fully buildless.**
+The recommended Vite setup from the original design is now fully realized. The
+app is built with **electron-vite 2** driving three typed targets from a single
+`electron.vite.config.ts`:
 
-- *Why not buildless:* the form generator + result renderers + a graph lib (Cytoscape) + a markdown/diff renderer benefit from a module graph, TS types, and tree-shaking. Buildless ESM-over-`file://` works (vouch's own web UI is buildless Vue) but it complicates importing npm libs like Cytoscape/CodeMirror and gives us no type-checking against the method catalog.
-- *Why not Next/CRA/heavy:* overkill for a local single-window app; SSR/routing/server concerns are irrelevant and inflate the bundle.
-- *Vite hits the sweet spot:* near-zero config, fast HMR in dev (`vite` dev server loaded into the `BrowserWindow` in development; `loadFile(dist/index.html)` in production), first-class TS, trivial library imports, and an `electron-vite`-style split that also bundles `main`/`preload`. We keep the dependency list lean (Vite + Preact-or-vanilla + Cytoscape + a diff/markdown lib).
-- **Main/preload language:** ESM throughout (modern Electron supports ESM main); if any native quirk bites, fall back to CommonJS for `main` only. `electron-vite` builds all three targets (`main`, `preload`, `renderer`) with one config.
+- **Main → CJS** (`out/main/index.cjs`): TypeScript compiled to CommonJS so
+  Electron's main process can load it normally (root `package.json` is
+  `"type":"module"`, so CJS entry files are emitted as `.cjs`).
+- **Preload → CJS** (`out/preload/index.cjs`): same rationale; the contextBridge
+  script must be CJS.
+- **Renderer → React/ESM** (`out/renderer/`): React 18 + TypeScript, bundled by
+  Vite with HMR in dev (`ELECTRON_RENDERER_URL`) and `loadFile` in production.
+
+Why React over Preact/vanilla-TS: the form generator and result renderers
+accumulate enough component state that React's `useReducer`/`useRef`/
+`useImperativeHandle` primitives are directly useful; bundle size is negligible
+for a local single-window Electron app. No SSR, no router, no heavy framework.
+
+`electron-vite` builds all three targets with one config, runs `vite` dev server
+HMR for the renderer in dev, and satisfies the CJS-main / ESM-renderer split.
+The dependency list stays lean: only `react` and `react-dom` are runtime deps;
+everything else (electron-vite, vite, typescript, vitest, tsx, @testing-library/*,
+@types/*) is a devDependency.
 
 ### 5.2 Packaging: electron-builder
 
@@ -375,94 +391,104 @@ Capability-gating: after open we read `kb.capabilities` and **hide or disable** 
 
 ---
 
-## 6. Proposed file tree
+## 6. File tree (as built)
+
+The tree below reflects the actual `src/` layout produced by the React +
+TypeScript + electron-vite reshape. The recommended Vite setup from §5.1 is now
+fully realized; file paths match what is in the repository.
 
 ```
 vouch-desktop/
-├── package.json                 # electron, electron-vite, electron-builder, deps
-├── electron.vite.config.ts      # builds main / preload / renderer
+├── package.json                 # "type":"module"; scripts: dev/build/test/typecheck/gen:methods/dist
+├── electron.vite.config.ts      # three-target build: main(CJS) / preload(CJS) / renderer(React/ESM)
 ├── electron-builder.yml         # dmg / nsis / AppImage targets, extraResources
-├── tsconfig.json
+├── tsconfig.json                # solution file (references node + web projects)
+├── tsconfig.node.json           # main + preload + scripts + node tests → CommonJS
+├── tsconfig.web.json            # renderer/src + shared → ESNext/Bundler, jsx:react-jsx
+├── vitest.config.ts             # environment: jsdom; include: test/**/*.test.{ts,tsx}
 ├── README.md
 ├── CHANGELOG.md
 ├── LICENSE
 │
 ├── build/                       # icons, entitlements.mac.plist, dmg background
-│   ├── icon.icns / icon.ico / icon.png
-│   └── entitlements.mac.plist
 │
 ├── resources/                   # shipped, unpacked from asar
-│   └── vouch/                   # PyInstaller-frozen vouch[web] (default flavor)
+│   └── vouch/                   # PyInstaller-frozen vouch[web] (optional flavor)
 │
 ├── scripts/
-│   ├── gen-methods.ts           # surface catalog JSON → renderer/data/methods.json (+ enum extraction)
-│   ├── freeze-vouch.sh          # PyInstaller build of the bundled vouch
-│   └── notarize.js              # macOS notarization hook
+│   └── gen-methods.ts           # enrich(catalog) → src/shared/methods.gen.ts + MethodName union
 │
 ├── src/
-│   ├── main/
-│   │   ├── index.ts             # app entry, window, single-instance, lifecycle
+│   ├── catalog/
+│   │   └── methods.json         # verified source catalog (hand-maintained; do not delete)
+│   │
+│   ├── main/                    # all TypeScript, compiled to CJS by electron-vite
+│   │   ├── index.ts             # app entry, BrowserWindow, single-instance lock, lifecycle
+│   │   ├── types.ts             # AppCtx interface (shared across main modules)
 │   │   ├── ipc.ts               # ipcMain.handle/on contract (§1.4)
-│   │   ├── vouch-locator.ts     # resolve/validate/init vouch; git probe
-│   │   ├── jsonl-client.ts      # spawn jsonl child, NDJSON framing, id correlation, trace-key shim
+│   │   ├── vouch-locator.ts     # resolve/validate/init vouch; git probe; normalizeKbRoot
+│   │   ├── jsonl-client.ts      # spawn jsonl child, NDJSON framing, id correlation
 │   │   ├── http-client.ts       # spawn review-ui, REST + /ws, frame normalization
 │   │   ├── supervisor.ts        # health, restart, shutdown
 │   │   ├── kb-store.ts          # MRU roots, binary path, tokens (safeStorage), prefs
-│   │   ├── tray.ts              # tray, badge, context menu
-│   │   ├── notifier.ts          # OS notifications + debounce
-│   │   └── logging.ts           # stderr ring buffer + rotating file
+│   │   └── tray.ts              # tray, badge, context menu, Notifier
 │   │
 │   ├── preload/
-│   │   └── index.ts             # contextBridge window.vouch (§1.3)
+│   │   └── index.ts             # contextBridge exposeInMainWorld('vouch', …) → VouchApi
 │   │
 │   ├── renderer/
-│   │   ├── index.html
-│   │   ├── main.ts              # app bootstrap, router, theme
-│   │   ├── data/
-│   │   │   └── methods.json     # GENERATED parameter catalog (do not hand-edit)
-│   │   ├── lib/
-│   │   │   ├── client.ts        # thin wrapper over window.vouch
-│   │   │   ├── form-gen.ts      # data-driven form generator (§3.2)
-│   │   │   ├── controls/        # text, number, slider, toggle, tags, json-editor,
-│   │   │   │                    #   enum-select, file-picker, ref-typeahead
-│   │   │   ├── result-render.ts # dispatch result shape → renderer
-│   │   │   └── ws.ts            # subscribe to vouch:ws / vouch:progress
-│   │   ├── views/
-│   │   │   ├── Dashboard.ts
-│   │   │   ├── SearchAsk.ts
-│   │   │   ├── Browse.ts
-│   │   │   ├── Propose.ts
-│   │   │   ├── Review.ts
-│   │   │   ├── Sessions.ts
-│   │   │   ├── Graph.ts
-│   │   │   ├── Maintenance.ts
-│   │   │   ├── ExportImport.ts
-│   │   │   ├── Audit.ts
-│   │   │   ├── DualSolve.ts
-│   │   │   └── MethodConsole.ts # ⌘K generic invoke-any-method drawer
-│   │   ├── components/
-│   │   │   ├── cards/           # ClaimCard, PageCard, EntityCard, RelationRow, SourceCard, ProposalCard
-│   │   │   ├── GraphCanvas.ts   # Cytoscape wrapper
-│   │   │   ├── DiffPane.ts      # dual-solve diff renderer
-│   │   │   ├── JsonTree.ts      # fallback viewer
-│   │   │   ├── Findings.ts      # lint/doctor table
-│   │   │   └── StatusBar.ts     # proc health + KB switcher
-│   │   └── styles/
-│   │       └── *.css
+│   │   ├── index.html           # Vite entry; CSP meta tag for dev/prod
+│   │   └── src/
+│   │       ├── main.tsx         # createRoot → <App />; imports app.css
+│   │       ├── App.tsx          # VouchProvider + shell (Rail/Topbar/View/StatusBar/Drawer)
+│   │       ├── app.css          # dark theme (verbatim from original; all class names preserved)
+│   │       ├── global.d.ts      # declare global { interface Window { vouch: VouchApi } }
+│   │       ├── lib/
+│   │       │   ├── client.ts         # unwrap<T>(Envelope<T>) wrappers over window.vouch
+│   │       │   ├── format.ts         # timeAgo, truncate
+│   │       │   ├── VouchContext.tsx  # useReducer state (root/caps/view/pending) + VouchProvider
+│   │       │   └── useVouchEvents.ts # useEffect push-event subscriptions (vouch:kb/health/proc/tray)
+│   │       ├── components/
+│   │       │   ├── Rail.tsx          # left-rail nav (VIEWS array, capability-dimming)
+│   │       │   ├── Topbar.tsx        # KB id + cap pills
+│   │       │   ├── StatusBar.tsx     # proc dot, pending badge, diagnostics link
+│   │       │   ├── EmptyState.tsx    # open/init KB card + recents list
+│   │       │   ├── Drawer.tsx        # controlled slide-in drawer
+│   │       │   ├── Diff.tsx          # unified-diff renderer (dual-solve)
+│   │       │   ├── MethodCard.tsx    # form + run + result for one method
+│   │       │   ├── MethodForm.tsx    # forwardRef; collect() parity with original form-gen
+│   │       │   ├── controls/         # Text, Textarea, NumberInput, Slider, Toggle,
+│   │       │   │                     #   Select, Combobox, Tags, JsonEditor, Ref, FileControl
+│   │       │   └── results/
+│   │       │       ├── atoms.tsx     # Pill, IdLink, ConfidenceBar, MetaRow, LinkChips
+│   │       │       ├── JsonTree.tsx  # recursive collapsible fallback viewer
+│   │       │       ├── Cards.tsx     # ClaimCard, PageCard, EntityCard, RelationRow,
+│   │       │       │                 #   SourceCard, ProposalCard, ProposeResult
+│   │       │       ├── Renderers.tsx # SearchResults, ContextPack, Synthesis, AuditTimeline,
+│   │       │       │                 #   Findings, GraphCode, and shape-dispatch helpers
+│   │       │       └── ResultView.tsx# top-level result dispatcher used by MethodCard
+│   │       └── views/
+│   │           ├── registry.tsx  # view-id → React.FC map; routes App's ViewRouter
+│   │           ├── blurbs.ts     # viewBlurb descriptions
+│   │           ├── GenericView.tsx   # header + MethodCard per view's methods
+│   │           ├── Dashboard.tsx     # caps/status/stats cards + quick-actions
+│   │           ├── Review.tsx        # pending queue (ProposalCard) + lifecycle methods
+│   │           └── DualSolve.tsx     # HTTP runner: run → progress → diff panes → choose
 │   │
-│   └── shared/
-│       ├── methods.types.ts     # TS types generated alongside methods.json
-│       └── ipc.types.ts         # channel payload/return types (main↔renderer contract)
+│   └── shared/                  # imported by main, preload, AND renderer
+│       ├── ipc.ts               # Envelope<T>, VouchApi, all channel payload types
+│       ├── methods.types.ts     # Method, Param, ControlType, RefKind, FileMode
+│       └── methods.gen.ts       # GENERATED — do not edit; run npm run gen:methods
 │
-├── test/
-│   ├── unit/                    # form-gen, enum extraction, jsonl framing/correlation
-│   ├── catalog/                 # asserts every documented enum has enum[]; all 54 mapped to a view
-│   └── e2e/                     # Playwright-electron smoke (open KB, propose→approve, dual-solve mock)
-│
-└── docs/
-    ├── design.md                # THIS document
-    ├── transports.md            # JSONL + HTTP/WS protocol notes (from the catalog)
-    └── coverage.md              # the §7 completeness table, kept in sync by a test
+└── test/
+    ├── catalog.test.ts          # 6 tests: 54 methods, views, enums, trace keys, ref/file params
+    ├── gen-methods.test.ts      # 4 tests: enrich() pure-function contract
+    ├── vouch-locator.test.ts    # 3 tests: sandbox detection, sibling-dev preference, normalizeKbRoot
+    ├── http-client.test.ts      # 2 tests: sandbox flag, custom image
+    ├── jsonl-client.test.ts     # 7 tests: JSONL framing and correlation
+    ├── method-form.test.tsx     # 7 tests: collect() parity (RTL)
+    ├── controls.test.tsx        # 47 tests: every control type (RTL)
+    └── method-card.test.tsx     # 9 tests: MethodCard run/error/spinner (RTL)
 ```
 
 ---

@@ -68,24 +68,29 @@ On first launch, **Open existing…** a folder containing a `.vouch/` directory,
 or **Initialize new…** to create one. The app spawns and supervises the vouch
 process; you never touch a shell.
 
+## Tech stack
+
+React 18 + TypeScript 5 renderer, built with **electron-vite** (three-target
+build: main → CJS, preload → CJS, renderer → React/ESM). Vitest 2 +
+`@testing-library/react` for unit tests. Typed IPC contract shared between main,
+preload, and renderer via `src/shared/ipc.ts`; typed parameter catalog in
+`src/shared/methods.gen.ts` (generated from `src/catalog/methods.json`).
+
 ## Develop
 
 ```bash
-npm run gen:methods   # regenerate the method catalog from src/catalog/methods.json
-npm test              # catalog-coverage suite (asserts all 54 methods, enums, etc.)
-npm run smoke <kbRoot># exercise the JSONL bridge against a real vouch binary
+npm run dev           # electron-vite dev — launches Electron with HMR
+npm run build         # electron-vite build → out/main, out/preload, out/renderer
+npm test              # vitest run — catalog, gen-methods, form, controls (85 tests)
+npm run typecheck     # tsc -b --noEmit across main + preload + renderer
+npm run gen:methods   # regenerate src/shared/methods.gen.ts from src/catalog/methods.json
+npm run dist          # electron-vite build + electron-builder → dmg / nsis / AppImage
 ```
 
 `src/catalog/methods.json` is the verified surface catalog (method names,
 parameters, types, enum sets) extracted from vouch's source. `scripts/gen-methods.ts`
 enriches it and writes `src/shared/methods.gen.ts`, which drives the form
 generator. Regenerate it when vouch's surface changes.
-
-## Package
-
-```bash
-npm run dist   # electron-builder → dmg (macOS) / nsis (Windows) / AppImage (Linux)
-```
 
 To ship a zero-Python install, freeze vouch with PyInstaller into
 `resources/vouch/` (see `scripts/freeze-vouch.sh`); the locator prefers it.
