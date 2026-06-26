@@ -20,9 +20,8 @@ export function idOf(x: unknown): string {
   if (typeof x === 'string') return x
   if (x && typeof x === 'object') {
     const o = x as Record<string, unknown>
-    if (typeof o.id === 'string') return o.id
-    if (typeof o.source_id === 'string') return o.source_id
-    if (typeof o.locator === 'string') return o.locator
+    const v = o.id || o.source_id || o.locator
+    if (v != null) return String(v)
   }
   return JSON.stringify(x)
 }
@@ -109,9 +108,11 @@ interface LinkChipsProps {
   ids: unknown[] | null | undefined
   kind: string
   onOpen: OnOpen
+  cls?: string
+  truncateAt?: number
 }
 
-export function LinkChips({ label, ids, kind, onOpen }: LinkChipsProps): JSX.Element | null {
+export function LinkChips({ label, ids, kind, onOpen, cls = 'chip', truncateAt = 36 }: LinkChipsProps): JSX.Element | null {
   if (!ids || !ids.length) return null
   return (
     <div className="chips">
@@ -119,10 +120,10 @@ export function LinkChips({ label, ids, kind, onOpen }: LinkChipsProps): JSX.Ele
       {ids.map((id, i) => (
         <span
           key={i}
-          className="chip"
+          className={cls}
           onClick={() => onOpen(kind, idOf(id))}
         >
-          {truncate(idOf(id), 36)}
+          {truncate(idOf(id), truncateAt)}
         </span>
       ))}
     </div>

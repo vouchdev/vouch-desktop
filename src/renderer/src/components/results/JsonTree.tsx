@@ -34,7 +34,7 @@ export function JsonTree({ value, k = null }: JsonTreeProps): JSX.Element {
     : `{${entries.length}}`
 
   return (
-    <details className="jt-node" open={k == null}>
+    <details className="jt-node" {...(k == null ? { open: true } : {})}>
       <summary>
         {k != null ? `${k} ` : ''}
         <span className="muted">{summary}</span>
