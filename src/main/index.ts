@@ -10,7 +10,7 @@ function createWindow(): BrowserWindow {
     title: 'vouch',
     backgroundColor: '#15120d',
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,

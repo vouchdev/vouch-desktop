@@ -4,7 +4,7 @@
   "license": "MIT",
   "author": "vouch-desktop contributors",
   "description": "A cross-platform Electron desktop GUI over the entire vouch command surface.",
-  "main": "out/main/index.js",
+  "main": "out/main/index.cjs",
   "type": "module",
   "scripts": {
     "gen:methods": "tsx scripts/gen-methods.ts",

@@ -7,14 +7,14 @@ export default defineConfig({
     build: {
       outDir: 'out/main',
       lib: { entry: resolve('src/main/index.ts'), formats: ['cjs'] },
-      rollupOptions: { output: { entryFileNames: '[name].js' } },
+      rollupOptions: { output: { entryFileNames: '[name].cjs' } },
     },
   },
   preload: {
     build: {
       outDir: 'out/preload',
       lib: { entry: resolve('src/preload/index.ts'), formats: ['cjs'] },
-      rollupOptions: { output: { entryFileNames: '[name].js' } },
+      rollupOptions: { output: { entryFileNames: '[name].cjs' } },
     },
   },
   renderer: {
