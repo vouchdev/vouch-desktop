@@ -23,7 +23,7 @@ function toErrLike(e: unknown): ErrLike {
 }
 
 // ---------------------------------------------------------------------------
-// OnOpen type — defined fully in Phase 5 (U6); forward-declared here
+// OnOpen type — callback to open a detail view for a KB object
 // ---------------------------------------------------------------------------
 export type OnOpen = (kind: string, id: string) => void
 
