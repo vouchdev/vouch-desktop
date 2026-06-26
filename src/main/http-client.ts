@@ -17,6 +17,9 @@ import type { Launcher } from './vouch-locator'
 
 type VouchErr = Error & { code?: string | number; traceback?: string; data?: unknown }
 
+/** Only the fields HttpClient actually reads from a Launcher. */
+type LauncherRef = Pick<Launcher, 'cmd' | 'baseArgs'>
+
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer()
@@ -32,7 +35,7 @@ function freePort(): Promise<number> {
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 export class HttpClient extends EventEmitter {
-  private launcher: Launcher
+  private launcher: LauncherRef
   private root: string
   private env: Record<string, string>
   private sandboxDualSolve: boolean
@@ -45,7 +48,7 @@ export class HttpClient extends EventEmitter {
   private _wantWs: boolean
 
   constructor(
-    launcher: Launcher,
+    launcher: LauncherRef,
     opts: {
       root: string
       env?: Record<string, string>

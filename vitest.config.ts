@@ -4,5 +4,15 @@ export default defineConfig({
     // temporary: prefer .ts over .js so vitest picks gen-methods.ts while gen-methods.js still coexists (removed in Phase 7)
     extensions: ['.ts', '.tsx', '.js', '.jsx', '.json'],
   },
-  test: { environment: 'jsdom', include: ['test/**/*.test.{ts,tsx}'] },
+  test: {
+    environment: 'jsdom',
+    include: ['test/**/*.test.{ts,tsx}'],
+    // Main-process modules (src/main/) use Node.js built-ins (WebSocket, child_process).
+    // Override to 'node' so the tests exercise the same runtime as production Electron main.
+    environmentMatchGlobs: [
+      ['test/http-client.test.ts', 'node'],
+      ['test/vouch-locator.test.ts', 'node'],
+      ['test/jsonl-client.test.ts', 'node'],
+    ],
+  },
 })
