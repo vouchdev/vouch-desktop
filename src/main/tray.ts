@@ -7,11 +7,37 @@
 import { Tray, Menu, Notification, nativeImage, app, shell } from 'electron'
 import * as path from 'node:path'
 import * as fs from 'node:fs'
-import type { AppCtx } from './types'
+import type { BrowserWindow } from 'electron'
+import type { Prefs } from '../shared/ipc'
+
+// Inline structural shape of the ctx fields tray.ts actually uses.
+// AppCtx is defined in ./types (Task 1.9); importing it here would create
+// a circular dependency (types.ts imports TrayHandle from ./tray).
+interface TrayCtx {
+  store: {
+    get(key: 'recentRoots'): Array<{ root: string }> | null | undefined
+    prefs: Prefs
+  }
+  win: BrowserWindow | null
+  jsonl: { alive: boolean } | null
+  logDir: string | null
+  send(channel: string, payload: unknown): void
+  openKb(root: string): Promise<unknown>
+}
+
+// app.isQuitting is a runtime convention used across the codebase to signal
+// an intentional quit so the close handler does not intercept it.
+declare global {
+  namespace Electron {
+    interface App {
+      isQuitting?: boolean
+    }
+  }
+}
 
 export interface TrayHandle {
   setRoot(root: string): void
-  setPending(n: number | null): void
+  setPending(n: number | null | undefined): void
   destroy(): void
 }
 
@@ -29,7 +55,7 @@ function trayIcon(): Electron.NativeImage {
   )
 }
 
-export function installTray(ctx: AppCtx): TrayHandle | null {
+export function installTray(ctx: TrayCtx): TrayHandle | null {
   let tray: Tray
   try {
     tray = new Tray(trayIcon())
@@ -93,7 +119,7 @@ export function installTray(ctx: AppCtx): TrayHandle | null {
       {
         label: 'Quit vouch',
         click: () => {
-          ;(app as typeof app & { isQuitting: boolean }).isQuitting = true
+          app.isQuitting = true
           app.quit()
         },
       },
@@ -122,10 +148,11 @@ export function installTray(ctx: AppCtx): TrayHandle | null {
       state.root = root
       rebuild()
     },
-    setPending(n: number | null): void {
-      if (n === state.pending) return
-      state.pending = n
-      if (process.platform === 'darwin' && app.dock) app.dock.setBadge(n ? String(n) : '')
+    setPending(n: number | null | undefined): void {
+      const coerced = n ?? null
+      if (coerced === state.pending) return
+      state.pending = coerced
+      if (process.platform === 'darwin' && app.dock) app.dock.setBadge(coerced ? String(coerced) : '')
       rebuild()
     },
     destroy(): void {
@@ -139,15 +166,15 @@ export function installTray(ctx: AppCtx): TrayHandle | null {
 }
 
 export class Notifier {
-  private ctx: AppCtx
+  private ctx: TrayCtx
   private _lastPending: number | null
 
-  constructor(ctx: AppCtx) {
+  constructor(ctx: TrayCtx) {
     this.ctx = ctx
     this._lastPending = null
   }
 
-  private _enabled(key: keyof import('../shared/ipc').Prefs): boolean {
+  private _enabled(key: keyof Prefs): boolean {
     return Notification.isSupported() && this.ctx.store.prefs[key]
   }
 
