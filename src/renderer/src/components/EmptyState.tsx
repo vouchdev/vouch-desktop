@@ -4,7 +4,6 @@
 import { useEffect, useState } from 'react'
 import type { RecentRoot } from '../../../shared/ipc'
 import * as api from '../lib/client'
-import { useVouch } from '../lib/VouchContext'
 
 function basename(p: string): string {
   return (p || '').replace(/\/+$/, '').split('/').pop() || p
@@ -16,7 +15,6 @@ interface Props {
 }
 
 export default function EmptyState({ onOpen, onInitKb }: Props) {
-  const { actions } = useVouch()
   const [recents, setRecents] = useState<RecentRoot[]>([])
 
   useEffect(() => {
@@ -55,7 +53,7 @@ export default function EmptyState({ onOpen, onInitKb }: Props) {
               <button
                 key={r.root}
                 className="recent"
-                onClick={() => actions.openKb(r.root)}
+                onClick={() => onOpen(r.root)}
               >
                 <strong>{basename(r.root)}</strong>
                 <span className="muted small">{r.root}</span>

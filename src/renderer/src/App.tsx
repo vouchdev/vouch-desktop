@@ -13,6 +13,31 @@ import Placeholder from './components/Placeholder'
 import { VIEWS } from './components/Rail'
 
 // ---------------------------------------------------------------------------
+// Helpers (mirrors app.js:390, app.js:135-149)
+// ---------------------------------------------------------------------------
+function basename(p: string): string {
+  return (p || '').replace(/\/+$/, '').split('/').pop() || p
+}
+
+const VIEW_BLURBS: Record<string, string> = {
+  dashboard: 'health, counts, and review throughput for this knowledge base.',
+  search: 'retrieve context and synthesize cited answers from approved claims.',
+  browse: 'list and open claims, pages, entities, relations, and sources.',
+  propose: 'everything you create here enters the review queue — nothing is durable until approved.',
+  review: 'approve, reject, and run lifecycle operations. this is the gate.',
+  sessions: 'start a working session, volunteer context, and crystallize learnings.',
+  graph: 'neighbors, provenance (why / trace / impact), and graph export.',
+  maintenance: 'index, lint, doctor, embeddings, and integrity checks.',
+  'export-import': 'move a knowledge base between repos as a verifiable bundle.',
+  audit: 'the authoritative review-decision timeline.',
+  'dual-solve': 'run claude + codex on one issue, compare diffs, pick a winner — proposed to the kb.',
+}
+
+function viewBlurb(id: string): string {
+  return VIEW_BLURBS[id] ?? ''
+}
+
+// ---------------------------------------------------------------------------
 // Inner shell — must sit inside VouchProvider so hooks work
 // ---------------------------------------------------------------------------
 function Shell() {
@@ -31,12 +56,18 @@ function Shell() {
     setDrawerOpen(false)
   }
 
-  // diagnostics handler for StatusBar
+  // diagnostics handler for StatusBar — mirrors showProcInfo() in app.js:377-381
   function handleDiagnostics(info: Record<string, unknown>) {
     openDrawer(
       <div>
         <h2>diagnostics</h2>
         <pre className="mono small">{JSON.stringify(info, null, 2)}</pre>
+        <button
+          className="btn ghost sm"
+          onClick={() => window.vouch.openLogs()}
+        >
+          open logs folder
+        </button>
       </div>,
     )
   }
@@ -48,7 +79,7 @@ function Shell() {
     } catch (e: unknown) {
       const err = e as { code?: string; message?: string }
       if (err.code === 'no_kb_here') {
-        if (window.confirm(`No .vouch/ in ${root} — initialize one here?`)) {
+        if (window.confirm(`No .vouch/ in ${basename(root)} — initialize one here?`)) {
           try {
             await actions.initKb(root)
           } catch {
@@ -101,6 +132,7 @@ function Shell() {
             <>
               <div className="view-head">
                 <h1>{currentView?.label ?? state.view}</h1>
+                <p className="muted">{viewBlurb(state.view)}</p>
               </div>
               <div className="view-body">
                 <Placeholder name={state.view} />

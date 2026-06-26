@@ -50,7 +50,7 @@ const initial: VouchState = {
   gitRepo: false,
   view: 'dashboard',
   pending: null,
-  jsonl: false,
+  jsonl: true,
   kbError: null,
   statusError: null,
 }
