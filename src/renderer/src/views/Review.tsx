@@ -28,65 +28,67 @@ function ProposalActions({ p }: ProposalActionsProps) {
   const canApprove = isAvailable(state, 'kb.approve')
   const canReject = isAvailable(state, 'kb.reject')
 
-  // approve state
-  const [approveDisabled, setApproveDisabled] = useState(!canApprove)
-  const [approveMsg, setApproveMsg] = useState<{ text: string; good: boolean } | null>(null)
+  // approve state — approving locks the button until success or error
+  const [approveInFlight, setApproveInFlight] = useState(false)
+  const [actionMsg, setActionMsg] = useState<{ text: string; good: boolean } | null>(null)
 
-  // reject flow state
+  // reject flow state — when active the approve+reject buttons are hidden entirely
+  // (mirrors app.js:276 mount(box, input, confirm, msg) which replaces both buttons)
   const [showRejectInput, setShowRejectInput] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
   const [rejectDisabled, setRejectDisabled] = useState(false)
-  const [rejectMsg, setRejectMsg] = useState<{ text: string; good: boolean } | null>(null)
 
   async function handleApprove() {
-    setApproveDisabled(true)
-    setApproveMsg(null)
+    setApproveInFlight(true)
+    setActionMsg(null)
     try {
       const r = await api.call<{ kind: string; id?: string }>('kb.approve', { proposal_id: pid })
-      setApproveMsg({ text: `approved → ${r.kind} ${r.id ?? ''}`, good: true })
+      setActionMsg({ text: `approved → ${r.kind} ${r.id ?? ''}`, good: true })
       actions.refreshPending()
     } catch (e) {
-      setApproveMsg({ text: (e as Error).message, good: false })
-      setApproveDisabled(false)
+      setActionMsg({ text: (e as Error).message, good: false })
+      setApproveInFlight(false)
     }
   }
 
   function handleRejectClick() {
     setShowRejectInput(true)
-    setRejectMsg(null)
+    setActionMsg(null)
   }
 
   async function handleConfirmReject() {
     if (!rejectReason.trim()) return
     setRejectDisabled(true)
-    setRejectMsg(null)
+    setActionMsg(null)
     try {
       await api.call('kb.reject', { proposal_id: pid, reason: rejectReason.trim() })
-      setRejectMsg({ text: 'rejected', good: true })
+      setActionMsg({ text: 'rejected', good: true })
       actions.refreshPending()
     } catch (e) {
-      setRejectMsg({ text: (e as Error).message, good: false })
+      setActionMsg({ text: (e as Error).message, good: false })
       setRejectDisabled(false)
     }
   }
 
   return (
     <div className="card-actions">
-      <button
-        className="btn ok sm"
-        disabled={approveDisabled}
-        onClick={() => void handleApprove()}
-      >
-        Approve
-      </button>
       {!showRejectInput && (
-        <button
-          className="btn danger sm ghost"
-          disabled={!canReject}
-          onClick={handleRejectClick}
-        >
-          Reject…
-        </button>
+        <>
+          <button
+            className="btn ok sm"
+            disabled={!canApprove || approveInFlight}
+            onClick={() => void handleApprove()}
+          >
+            Approve
+          </button>
+          <button
+            className="btn danger sm ghost"
+            disabled={!canReject}
+            onClick={handleRejectClick}
+          >
+            Reject…
+          </button>
+        </>
       )}
       {showRejectInput && (
         <>
@@ -105,14 +107,9 @@ function ProposalActions({ p }: ProposalActionsProps) {
           </button>
         </>
       )}
-      {approveMsg && (
+      {actionMsg && (
         <span className="act-msg">
-          <span className={approveMsg.good ? 'good' : 'bad'}>{approveMsg.text}</span>
-        </span>
-      )}
-      {rejectMsg && (
-        <span className="act-msg">
-          <span className={rejectMsg.good ? 'good' : 'bad'}>{rejectMsg.text}</span>
+          <span className={actionMsg.good ? 'good' : 'bad'}>{actionMsg.text}</span>
         </span>
       )}
     </div>
