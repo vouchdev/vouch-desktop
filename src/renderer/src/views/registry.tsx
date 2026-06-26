@@ -9,9 +9,9 @@
 
 import type { FC } from 'react'
 import GenericView from './GenericView'
-import Placeholder from '../components/Placeholder'
 import Dashboard from './Dashboard'
 import Review from './Review'
+import DualSolve from './DualSolve'
 import type { OnOpen } from '../components/MethodCard'
 
 // Common props shared by all view components
@@ -35,8 +35,8 @@ DashboardView.displayName = 'DashboardView'
 const ReviewView: FC<ViewProps> = ({ onOpen }) => <Review onOpen={onOpen} />
 ReviewView.displayName = 'ReviewView'
 
-const DualSolvePlaceholder: FC<ViewProps> = () => <Placeholder name="dual-solve" />
-DualSolvePlaceholder.displayName = 'DualSolvePlaceholder'
+const DualSolveView: FC<ViewProps> = () => <DualSolve />
+DualSolveView.displayName = 'DualSolveView'
 
 // The registry
 export const registry: Record<string, FC<ViewProps>> = {
@@ -53,5 +53,5 @@ export const registry: Record<string, FC<ViewProps>> = {
   // 3 bespoke views — replaced by Tasks 6.2-6.4
   dashboard:       DashboardView,
   review:          ReviewView,
-  'dual-solve':    DualSolvePlaceholder,
+  'dual-solve':    DualSolveView,
 }
