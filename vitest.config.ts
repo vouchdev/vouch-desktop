@@ -11,6 +11,7 @@ export default defineConfig({
       ['test/http-client.test.ts', 'node'],
       ['test/vouch-locator.test.ts', 'node'],
       ['test/jsonl-client.test.ts', 'node'],
+      ['test/method-gate.test.ts', 'node'],
     ],
   },
 })
