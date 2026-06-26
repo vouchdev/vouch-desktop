@@ -1,5 +1,7 @@
 import { defineConfig } from 'vitest/config'
+import react from '@vitejs/plugin-react'
 export default defineConfig({
+  plugins: [react()],
   resolve: {
     // temporary: prefer .ts over .js so vitest picks gen-methods.ts while gen-methods.js still coexists (removed in Phase 7)
     extensions: ['.ts', '.tsx', '.js', '.jsx', '.json'],
