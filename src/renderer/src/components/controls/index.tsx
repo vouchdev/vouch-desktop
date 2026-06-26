@@ -2,7 +2,7 @@
 // src/renderer/lib/form-gen.js:60-214 (buildControl + each control function).
 //
 // Each control is:
-//   (props: { param: Param; value: unknown; onChange: (v: unknown)=>void; ctx: FormCtx }) => JSX.Element
+//   (props: { param: Param; value: unknown; onChange: (v: unknown)=>void; ctx: FormCtx; id?: string }) => JSX.Element
 //
 // VALUE / PARSE-ERROR CONTRACT
 // ────────────────────────────
@@ -14,6 +14,11 @@
 // Controls that can always produce a valid output (Text, Textarea, Toggle,
 // Slider, Select, Combobox, Tags, Ref, FileControl) emit the coerced value
 // directly (or undefined for empty).
+//
+// TRIM CONTRACT — mirroring form-gen.js behaviour:
+//   text / textarea / combobox trim only at collect() time (i.e. on blur /
+//   coerceValue). While the user is typing, the raw string (including trailing
+//   spaces) is kept in state so cursor-position is not destroyed.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { ControlType, Param } from '../../../../shared/methods.types'
@@ -42,23 +47,27 @@ export type ControlProps = {
   value: unknown
   onChange: (v: unknown) => void
   ctx: FormCtx
+  id?: string
 }
 
 type ControlComponent = (props: ControlProps) => JSX.Element
 
 // ---------------------------------------------------------------------------
 // Text — mirrors textControl (form-gen.js:61-65)
+//
+// Raw text is kept while typing; trim happens at collect time via coerceValue.
 // ---------------------------------------------------------------------------
-export function Text({ param, value, onChange }: ControlProps): JSX.Element {
+export function Text({ param, value, onChange, id }: ControlProps): JSX.Element {
   return (
     <input
+      id={id}
       type="text"
       className="input"
       placeholder={param.default ?? ''}
       value={typeof value === 'string' ? value : ''}
       onChange={(e) => {
         const v = e.target.value
-        onChange(v.trim() === '' ? undefined : v.trim())
+        onChange(v === '' ? undefined : v)
       }}
     />
   )
@@ -67,16 +76,17 @@ export function Text({ param, value, onChange }: ControlProps): JSX.Element {
 // ---------------------------------------------------------------------------
 // Textarea — mirrors textareaControl (form-gen.js:66-69)
 // ---------------------------------------------------------------------------
-export function Textarea({ param, value, onChange }: ControlProps): JSX.Element {
+export function Textarea({ param, value, onChange, id }: ControlProps): JSX.Element {
   return (
     <textarea
+      id={id}
       className="input area"
       rows={4}
       placeholder={param.default ?? ''}
       value={typeof value === 'string' ? value : ''}
       onChange={(e) => {
         const v = e.target.value
-        onChange(v.trim() === '' ? undefined : v.trim())
+        onChange(v === '' ? undefined : v)
       }}
     />
   )
@@ -87,10 +97,11 @@ export function Textarea({ param, value, onChange }: ControlProps): JSX.Element 
 //
 // Stores the raw string so collect() can re-parse and surface "not a number".
 // ---------------------------------------------------------------------------
-export function NumberInput({ param, value, onChange }: ControlProps): JSX.Element {
+export function NumberInput({ param, value, onChange, id }: ControlProps): JSX.Element {
   const isInt = param.control === 'integer'
   return (
     <input
+      id={id}
       type="number"
       className="input"
       step={isInt ? '1' : 'any'}
@@ -108,17 +119,32 @@ export function NumberInput({ param, value, onChange }: ControlProps): JSX.Eleme
 
 // ---------------------------------------------------------------------------
 // Slider — mirrors sliderControl (form-gen.js:84-91)
+//
+// Emits on every change. MethodForm must initialise slider params with their
+// default value so that untouched sliders are not silently omitted from
+// collect() (mirrors form-gen.js always reading range.value).
 // ---------------------------------------------------------------------------
-export function Slider({ param, value, onChange }: ControlProps): JSX.Element {
+export function Slider({ param, value, onChange, id }: ControlProps): JSX.Element {
   const rawDefault =
     param.default !== '' && param.default != null ? Number(param.default) : 0.7
   const numDefault = Number.isNaN(rawDefault) ? 0.7 : rawDefault
 
   const numVal = typeof value === 'number' ? value : numDefault
 
+  // Emit default on first render so parent state is never undefined for a
+  // slider that the user never touches (mirrors form-gen.js always-present get).
+  useEffect(() => {
+    if (value === undefined) {
+      onChange(numDefault)
+    }
+    // Only run on mount — intentionally omitting deps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   return (
     <div className="slider">
       <input
+        id={id}
         type="range"
         min="0"
         max="1"
@@ -134,14 +160,27 @@ export function Slider({ param, value, onChange }: ControlProps): JSX.Element {
 
 // ---------------------------------------------------------------------------
 // Toggle — mirrors toggleControl (form-gen.js:92-96)
+//
+// Emits on every change. MethodForm must initialise toggle params with their
+// default value so that untouched toggles are not silently omitted.
 // ---------------------------------------------------------------------------
-export function Toggle({ param, value, onChange }: ControlProps): JSX.Element {
+export function Toggle({ param, value, onChange, id }: ControlProps): JSX.Element {
   const def = String(param.default).toLowerCase() === 'true'
   const checked = value === undefined ? def : Boolean(value)
+
+  // Emit default on first render (same rationale as Slider).
+  useEffect(() => {
+    if (value === undefined) {
+      onChange(def)
+    }
+    // Only run on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <label className="switch">
       <input
+        id={id}
         type="checkbox"
         className="toggle"
         checked={checked}
@@ -154,13 +193,36 @@ export function Toggle({ param, value, onChange }: ControlProps): JSX.Element {
 
 // ---------------------------------------------------------------------------
 // Select — mirrors selectControl (form-gen.js:97-103)
+//
+// Pre-selects the default when value is undefined and param.default is in enum
+// (mirrors form-gen.js:101: `if (p.default && p.enum.includes(p.default)) s.value = p.default`).
+// MethodForm should also initialise state with defaults, but the control
+// itself emits the default on mount for safety.
 // ---------------------------------------------------------------------------
-export function Select({ param, value, onChange }: ControlProps): JSX.Element {
+export function Select({ param, value, onChange, id }: ControlProps): JSX.Element {
   const opts = param.enum ?? []
-  const strVal = value === undefined || value === null ? '' : String(value)
+
+  // Resolve effective default: use param.default if it is in the enum.
+  const effectiveDefault =
+    param.default && opts.includes(param.default) ? param.default : ''
+
+  const strVal =
+    value === undefined || value === null
+      ? effectiveDefault
+      : String(value)
+
+  // Emit pre-selected default on first render (mirrors form-gen.js:101).
+  useEffect(() => {
+    if (value === undefined && effectiveDefault !== '') {
+      onChange(effectiveDefault)
+    }
+    // Only run on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <select
+      id={id}
       className="input"
       value={strVal}
       onChange={(e) => {
@@ -180,8 +242,10 @@ export function Select({ param, value, onChange }: ControlProps): JSX.Element {
 
 // ---------------------------------------------------------------------------
 // Combobox — mirrors comboboxControl (form-gen.js:104-109)
+//
+// Raw text kept while typing; trim at collect time.
 // ---------------------------------------------------------------------------
-export function Combobox({ param, value, onChange }: ControlProps): JSX.Element {
+export function Combobox({ param, value, onChange, id }: ControlProps): JSX.Element {
   const listId = useId()
   const opts = param.enum ?? []
   const placeholder = param.default ?? (opts[0] ?? '')
@@ -189,13 +253,14 @@ export function Combobox({ param, value, onChange }: ControlProps): JSX.Element 
   return (
     <div>
       <input
+        id={id}
         className="input"
         list={listId}
         placeholder={placeholder}
         value={typeof value === 'string' ? value : ''}
         onChange={(e) => {
           const v = e.target.value
-          onChange(v.trim() === '' ? undefined : v.trim())
+          onChange(v === '' ? undefined : v)
         }}
       />
       <datalist id={listId}>
@@ -212,9 +277,10 @@ export function Combobox({ param, value, onChange }: ControlProps): JSX.Element 
 //
 // Stores raw text so collect() can re-parse and surface "invalid JSON".
 // ---------------------------------------------------------------------------
-export function JsonEditor({ value, onChange }: ControlProps): JSX.Element {
+export function JsonEditor({ value, onChange, id }: ControlProps): JSX.Element {
   return (
     <textarea
+      id={id}
       className="input area mono"
       rows={4}
       placeholder='{ "key": "value" }'
@@ -232,8 +298,10 @@ export function JsonEditor({ value, onChange }: ControlProps): JSX.Element {
 //
 // Emits string[] (or undefined if empty).
 // ---------------------------------------------------------------------------
-export function Tags({ value, onChange }: ControlProps): JSX.Element {
+export function Tags({ value, onChange, id }: ControlProps): JSX.Element {
   const tags: string[] = Array.isArray(value) ? (value as string[]) : []
+
+  const [inputVal, setInputVal] = useState('')
 
   function addMany(raw: string): void {
     const next = [...tags]
@@ -252,9 +320,7 @@ export function Tags({ value, onChange }: ControlProps): JSX.Element {
     onChange(next.length ? next : undefined)
   }
 
-  const [inputVal, setInputVal] = useState('')
-
-  function commit(): void {
+  function commitInput(): void {
     if (inputVal.trim()) {
       addMany(inputVal)
       setInputVal('')
@@ -278,6 +344,7 @@ export function Tags({ value, onChange }: ControlProps): JSX.Element {
         ))}
       </div>
       <input
+        id={id}
         type="text"
         className="input"
         placeholder="type + Enter, or paste comma/space-separated"
@@ -286,16 +353,10 @@ export function Tags({ value, onChange }: ControlProps): JSX.Element {
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ',') {
             e.preventDefault()
-            addMany(inputVal)
-            setInputVal('')
+            commitInput()
           }
         }}
-        onBlur={() => {
-          if (inputVal.trim()) {
-            addMany(inputVal)
-            setInputVal('')
-          }
-        }}
+        onBlur={commitInput}
       />
     </div>
   )
@@ -306,8 +367,11 @@ export function Tags({ value, onChange }: ControlProps): JSX.Element {
 //
 // multi=true → emits string[] (or undefined), single → emits string (or undefined).
 // The multi prop comes from param.refMulti.
+//
+// Single-mode: handleInput flushes typed text to parent via onChange immediately
+// (mirrors form-gen.js:211 `i.value.trim() || undefined` read at collect time).
 // ---------------------------------------------------------------------------
-export function Ref({ param, value, onChange, ctx }: ControlProps): JSX.Element {
+export function Ref({ param, value, onChange, ctx, id }: ControlProps): JSX.Element {
   const multi = !!param.refMulti
   const picked: string[] = multi && Array.isArray(value) ? (value as string[]) : []
   const singleVal = !multi && typeof value === 'string' ? value : ''
@@ -316,7 +380,14 @@ export function Ref({ param, value, onChange, ctx }: ControlProps): JSX.Element 
   const [hits, setHits] = useState<Hit[]>([])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Sync single non-multi input when value changes externally
+  // Cleanup debounce timer on unmount to avoid state-update-on-unmounted warning.
+  useEffect(() => {
+    return () => {
+      if (timer.current) clearTimeout(timer.current)
+    }
+  }, [])
+
+  // Sync single non-multi input when value changes externally (e.g., form reset).
   useEffect(() => {
     if (!multi) {
       setInputVal(typeof value === 'string' ? value : '')
@@ -342,6 +413,11 @@ export function Ref({ param, value, onChange, ctx }: ControlProps): JSX.Element 
 
   function handleInput(q: string): void {
     setInputVal(q)
+    // Single mode: flush typed value immediately to parent (mirrors form-gen.js:211
+    // which reads i.value.trim() directly at collect time).
+    if (!multi) {
+      onChange(q.trim() || undefined)
+    }
     if (timer.current) clearTimeout(timer.current)
     if (q.trim().length < 2 || !ctx.search) {
       setHits([])
@@ -365,11 +441,8 @@ export function Ref({ param, value, onChange, ctx }: ControlProps): JSX.Element 
     }
   }
 
-  // Commit current text on collect — exposed via onChange flush when input blurs
-  // (The actual "commit on collect" is done by MethodForm calling the raw value;
-  // for Ref the value stored is the picked array / single string, and the
-  // uncommitted text in inputVal is flushed by MethodForm via a ref callback —
-  // see the getUncommitted() export below.)
+  // Commit uncommitted multi-mode text on blur — mirrors form-gen.js:208 which
+  // auto-includes the remaining i.value when get() is called.
   function handleBlur(): void {
     if (multi && inputVal.trim()) {
       const next = picked.includes(inputVal.trim())
@@ -401,6 +474,7 @@ export function Ref({ param, value, onChange, ctx }: ControlProps): JSX.Element 
       )}
       <div className="ref-row">
         <input
+          id={id}
           type="text"
           className="input"
           placeholder={`search ${param.refKind ?? 'id'}…  (or paste an id)`}
@@ -433,7 +507,7 @@ export function Ref({ param, value, onChange, ctx }: ControlProps): JSX.Element 
 // ---------------------------------------------------------------------------
 // FileControl — mirrors fileControl (form-gen.js:145-156)
 // ---------------------------------------------------------------------------
-export function FileControl({ param, value, onChange, ctx }: ControlProps): JSX.Element {
+export function FileControl({ param, value, onChange, ctx, id }: ControlProps): JSX.Element {
   const mode = param.file // open | save | under-root
   const strVal = typeof value === 'string' ? value : ''
 
@@ -450,6 +524,7 @@ export function FileControl({ param, value, onChange, ctx }: ControlProps): JSX.
   return (
     <div className="filepick">
       <input
+        id={id}
         type="text"
         className="input"
         placeholder={param.default ?? 'choose a path…'}
@@ -517,12 +592,19 @@ export function pickControl(param: Param): ControlComponent {
 
 // ---------------------------------------------------------------------------
 // coerceValue — parse raw values stored by NumberInput / JsonEditor at
-// collect() time. Throws Error with the plain message for collect() to wrap.
+// collect() time. Also trims Text / Textarea / Combobox (mirrors form-gen.js
+// trimming at get() time rather than on every keystroke). Throws Error with
+// the plain message for collect() to wrap.
 // ---------------------------------------------------------------------------
 export function coerceValue(param: Param, raw: unknown): unknown {
   if (raw === undefined || raw === null) return undefined
 
   const ctrl = param.control
+  if (ctrl === 'text' || ctrl === 'textarea' || ctrl === 'combobox') {
+    if (typeof raw !== 'string') return undefined
+    const trimmed = raw.trim()
+    return trimmed === '' ? undefined : trimmed
+  }
   if (ctrl === 'integer' || ctrl === 'number') {
     const s = String(raw).trim()
     if (s === '') return undefined
