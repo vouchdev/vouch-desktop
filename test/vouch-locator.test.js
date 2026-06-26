@@ -65,3 +65,16 @@ test("supportsDualSolveSandbox detects the review-ui flag", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("normalizeKbRoot maps a selected .vouch directory to its project root", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "vouch-desktop-root-"));
+  try {
+    const kb = path.join(root, ".vouch");
+    fs.mkdirSync(kb);
+    assert.equal(locator.normalizeKbRoot(kb), root);
+    assert.equal(locator.normalizeKbRoot(root), root);
+    assert.equal(locator.hasKb(kb), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

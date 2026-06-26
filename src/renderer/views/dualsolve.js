@@ -6,9 +6,11 @@ import * as api from "../lib/client.js";
 import { el, mount, clear, timeAgo } from "../lib/dom.js";
 
 let unsub = null;
+let pollTimer = null;
 
 export function mountDualSolve(host, { state } = {}) {
   if (unsub) { try { unsub(); } catch { /* noop */ } unsub = null; }
+  stopPolling();
 
   const job = { id: null, status: "idle", progress: [], candidates: [], reason: "" };
   const issueUrl = el("input", { class: "input", placeholder: "github issue url, or owner/name#42" });
@@ -72,9 +74,16 @@ export function mountDualSolve(host, { state } = {}) {
       const r = await api.ds.run({ issue_url: issueUrl.value.trim(), claude_effort: claude.value, codex_effort: codex.value });
       job.id = r.job_id; job.status = "running";
       job.progress.push(`job ${job.id} started — engines run sequentially, this can take minutes.`); paintProgress();
+      startPolling();
     } catch (e) {
       mount(resultBox, errbox(e.message)); setRunning(false);
     }
+  }
+
+  function startPolling() {
+    stopPolling();
+    pollTimer = setInterval(loadJob, 2000);
+    loadJob();
   }
 
   async function loadJob() {
@@ -86,9 +95,9 @@ export function mountDualSolve(host, { state } = {}) {
       if (Array.isArray(j.progress) && j.progress.length > job.progress.length) { job.progress = j.progress; paintProgress(); }
       if (j.issue) notice.prepend(el("div", { class: "ds-issue" }, `#${j.issue.number} ${j.issue.title}`));
       renderPanes();
-      if (j.status === "ready") renderChoose();
-      if (j.status === "done") { renderDone(j); setRunning(false); }
-      if (j.status === "error") { mount(resultBox, errbox(j.error || "run errored")); setRunning(false); }
+      if (j.status === "ready") { stopPolling(); renderChoose(); }
+      if (j.status === "done") { stopPolling(); renderDone(j); setRunning(false); }
+      if (j.status === "error") { stopPolling(); mount(resultBox, errbox(j.error || "run errored")); setRunning(false); }
     } catch (e) { mount(resultBox, errbox(e.message)); }
   }
 
@@ -97,6 +106,9 @@ export function mountDualSolve(host, { state } = {}) {
     mount(panes, ...job.candidates.map((c) => el("div", { class: "ds-pane" },
       el("div", { class: "ds-pane-head" }, el("strong", {}, c.engine), c.branch ? el("code", { class: "small" }, c.branch) : null,
         c.ok ? el("span", { class: "pill good" }, "ok") : el("span", { class: "pill warn" }, "failed")),
+      c.changed_files && c.changed_files.length
+        ? el("ul", { class: "mono ds-files" }, ...c.changed_files.map((f) => el("li", {}, f)))
+        : null,
       c.ok ? renderDiff(c.diff) : el("p", { class: "errbox" }, c.error || "engine produced no diff"))));
   }
 
@@ -122,11 +134,19 @@ export function mountDualSolve(host, { state } = {}) {
   function renderDone(r) {
     mount(resultBox, el("div", { class: "card good" },
       r.kept_branch ? el("p", {}, "kept branch ", el("code", {}, r.kept_branch)) : el("p", {}, "kept neither branch"),
+      r.changed_files && r.changed_files.length
+        ? el("div", {}, el("p", {}, "changed files:"), el("ul", { class: "mono ds-files" }, ...r.changed_files.map((f) => el("li", {}, f))))
+        : null,
       (r.proposed_ids && r.proposed_ids.length)
         ? el("div", {}, el("p", {}, `${r.proposed_ids.length} claim(s) proposed — `, el("strong", {}, "review them in the queue"), " (nothing was auto-approved):"),
           el("ul", { class: "mono" }, ...r.proposed_ids.map((id) => el("li", {}, id))))
         : el("p", { class: "muted" }, "no claims proposed.")));
   }
+}
+
+function stopPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = null;
 }
 
 function effortSelect(def) {

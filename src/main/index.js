@@ -60,6 +60,7 @@ const ctx = {
   },
 
   async openKb(root) {
+    root = locator.normalizeKbRoot(root);
     if (!root) throw new Error("no path given");
     if (!ctx.launcher && !ctx.resolveLauncher()) {
       const e = new Error("could not find a runnable `vouch` (install it, or set its path in settings)");
@@ -111,6 +112,7 @@ const ctx = {
   },
 
   async initKb(root) {
+    root = locator.normalizeKbRoot(root);
     if (!ctx.launcher && !ctx.resolveLauncher()) {
       const e = new Error("could not find a runnable `vouch`"); e.code = "no_vouch"; throw e;
     }

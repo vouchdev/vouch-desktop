@@ -93,6 +93,12 @@ function isGitRepo(dir) {
   }
 }
 
+function normalizeKbRoot(root) {
+  if (!root) return root;
+  const resolved = path.resolve(root);
+  return path.basename(resolved) === ".vouch" ? path.dirname(resolved) : resolved;
+}
+
 /** Are required dual-solve tools available? Sandbox mode uses Docker for agents. */
 function dualSolveTools(opts = {}) {
   const sandbox = opts.sandbox !== false;
@@ -115,6 +121,7 @@ function dualSolveTools(opts = {}) {
 
 /** Does `<root>/.vouch` exist? */
 function hasKb(root) {
+  root = normalizeKbRoot(root);
   try {
     return fs.statSync(path.join(root, ".vouch")).isDirectory();
   } catch {
@@ -124,6 +131,7 @@ function hasKb(root) {
 
 /** One-shot `vouch init <root>` — the only CLI subprocess we use. */
 function initKb(launcher, root) {
+  root = normalizeKbRoot(root);
   return new Promise((resolve) => {
     const child = spawn(launcher.cmd, [...launcher.baseArgs, "init", "--path", root], {
       cwd: root,
@@ -144,6 +152,7 @@ module.exports = {
   DEFAULT_SANDBOX_IMAGE,
   resolveVouch,
   supportsDualSolveSandbox,
+  normalizeKbRoot,
   isGitRepo,
   dualSolveTools,
   hasKb,
