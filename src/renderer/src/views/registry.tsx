@@ -11,6 +11,7 @@ import type { FC } from 'react'
 import GenericView from './GenericView'
 import Placeholder from '../components/Placeholder'
 import Dashboard from './Dashboard'
+import Review from './Review'
 import type { OnOpen } from '../components/MethodCard'
 
 // Common props shared by all view components
@@ -31,8 +32,8 @@ function makeGenericView(view: string): FC<ViewProps> {
 const DashboardView: FC<ViewProps> = () => <Dashboard />
 DashboardView.displayName = 'DashboardView'
 
-const ReviewPlaceholder: FC<ViewProps> = () => <Placeholder name="review" />
-ReviewPlaceholder.displayName = 'ReviewPlaceholder'
+const ReviewView: FC<ViewProps> = ({ onOpen }) => <Review onOpen={onOpen} />
+ReviewView.displayName = 'ReviewView'
 
 const DualSolvePlaceholder: FC<ViewProps> = () => <Placeholder name="dual-solve" />
 DualSolvePlaceholder.displayName = 'DualSolvePlaceholder'
@@ -51,6 +52,6 @@ export const registry: Record<string, FC<ViewProps>> = {
 
   // 3 bespoke views — replaced by Tasks 6.2-6.4
   dashboard:       DashboardView,
-  review:          ReviewPlaceholder,
+  review:          ReviewView,
   'dual-solve':    DualSolvePlaceholder,
 }
