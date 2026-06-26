@@ -21,10 +21,10 @@ type VouchErr = Error & { code?: string; traceback?: string }
 function unwrap<T>(r: Envelope<T>): T {
   if (r && r.ok) return r.result
   const err = new Error(
-    (!r.ok && r.error && r.error.message) || "request failed"
+    (r && !r.ok && r.error?.message) || "request failed"
   ) as VouchErr
-  err.code = !r.ok ? r.error?.code : undefined
-  err.traceback = !r.ok ? r.error?.traceback : undefined
+  err.code = (r && !r.ok) ? r.error?.code : undefined
+  err.traceback = (r && !r.ok) ? r.error?.traceback : undefined
   throw err
 }
 
