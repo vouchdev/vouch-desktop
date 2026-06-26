@@ -11,6 +11,17 @@ import type { FormCtx } from './controls/index'
 import * as api from '../lib/client'
 
 // ---------------------------------------------------------------------------
+// toErrLike — safe conversion from unknown catch value to ErrLike
+// ---------------------------------------------------------------------------
+function toErrLike(e: unknown): ErrLike {
+  if (e instanceof Error) {
+    const ve = e as Error & { code?: string; traceback?: string }
+    return { message: ve.message, code: ve.code, traceback: ve.traceback }
+  }
+  return { message: String(e) }
+}
+
+// ---------------------------------------------------------------------------
 // OnOpen type — defined fully in Phase 5 (U6); forward-declared here
 // ---------------------------------------------------------------------------
 export type OnOpen = (kind: string, id: string) => void
@@ -89,7 +100,7 @@ export default function MethodCard({ method, onOpen: _onOpen }: MethodCardProps)
     try {
       params = formRef.current.collect()
     } catch (e) {
-      setError(e as ErrLike)
+      setError(toErrLike(e))
       setResult(undefined)
       setHasResult(false)
       return
@@ -106,7 +117,7 @@ export default function MethodCard({ method, onOpen: _onOpen }: MethodCardProps)
       setHasResult(true)
       if (method.mutates) actions.refreshPending()
     } catch (e) {
-      setError(e as ErrLike)
+      setError(toErrLike(e))
     } finally {
       setRunning(false)
     }

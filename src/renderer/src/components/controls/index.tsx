@@ -366,13 +366,16 @@ export function Tags({ value, onChange, id }: ControlProps): JSX.Element {
 // Ref — mirrors refControl (form-gen.js:159-214) — search-backed id typeahead
 //
 // multi=true → emits string[] (or undefined), single → emits string (or undefined).
-// The multi prop comes from param.refMulti.
+// The multi prop comes from param.refMulti, OR is forced true when ctrl==='tags'
+// (mirrors form-gen.js:124 which calls refControl(p, id, ctx, true) — hardcoded
+// multi=true — whenever ctrl==='tags' AND p.refKind is set).
 //
 // Single-mode: handleInput flushes typed text to parent via onChange immediately
 // (mirrors form-gen.js:211 `i.value.trim() || undefined` read at collect time).
 // ---------------------------------------------------------------------------
 export function Ref({ param, value, onChange, ctx, id }: ControlProps): JSX.Element {
-  const multi = !!param.refMulti
+  // ctrl==='tags' with refKind set → always multi (form-gen.js:124 hardcodes multi=true)
+  const multi = param.control === 'tags' ? true : !!param.refMulti
   const picked: string[] = multi && Array.isArray(value) ? (value as string[]) : []
   const singleVal = !multi && typeof value === 'string' ? value : ''
 
