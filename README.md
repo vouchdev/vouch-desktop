@@ -4,7 +4,7 @@ A cross-platform **Electron** desktop app that puts a GUI on the entire
 [vouch](https://github.com/vouchdev/vouch) command surface — the review-gated,
 local-first decision-memory knowledge base.
 
-![The vouch-desktop dashboard — health, artifact counts, and review throughput for the open knowledge base](docs/screenshots/dashboard.png)
+<img width="1841" height="824" alt="image" src="https://github.com/user-attachments/assets/3ab26fe1-9918-40c7-81da-2390dc66c001" />
 
 vouch is an **unmodified dependency**: vouch-desktop spawns the `vouch` CLI's
 machine transports and never patches its Python source. It talks to vouch two
