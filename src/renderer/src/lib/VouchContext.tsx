@@ -1,13 +1,15 @@
-// VouchContext.tsx — global app state (root, caps, view, pending) via useReducer.
+// VouchContext.tsx — global app state (root, caps, view, pending, jsonl) via useReducer.
 // All vouch I/O goes through ./client (the preload bridge wrapper).
 import {
   createContext,
+  useCallback,
   useContext,
   useReducer,
+  useRef,
   type Dispatch,
   type ReactNode,
 } from 'react'
-import type { Capabilities, KbPayload } from '../../../shared/ipc'
+import type { Capabilities, KbPayload, KbError, HealthPayload } from '../../../shared/ipc'
 import * as api from './client'
 
 // ---------------------------------------------------------------------------
@@ -20,6 +22,10 @@ export interface VouchState {
   gitRepo: boolean
   view: string
   pending: number | null
+  /** true when the vouch JSONL connection is up; drives proc up/down status dot */
+  jsonl: boolean
+  /** last KB-open error message, if any */
+  kbError: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -27,8 +33,10 @@ export interface VouchState {
 // ---------------------------------------------------------------------------
 export type Action =
   | { type: 'KB_SET'; payload: KbPayload }
+  | { type: 'KB_ERROR'; error: string }
   | { type: 'NAVIGATE'; view: string }
   | { type: 'PENDING'; pending: number | null }
+  | { type: 'HEALTH'; payload: HealthPayload }
 
 // ---------------------------------------------------------------------------
 // Reducer
@@ -40,6 +48,8 @@ const initial: VouchState = {
   gitRepo: false,
   view: 'dashboard',
   pending: null,
+  jsonl: false,
+  kbError: null,
 }
 
 export function reducer(s: VouchState, a: Action): VouchState {
@@ -52,12 +62,21 @@ export function reducer(s: VouchState, a: Action): VouchState {
         caps,
         capMethods: caps?.methods ? new Set(caps.methods) : null,
         gitRepo: !!a.payload.gitRepo,
+        kbError: null,
       }
     }
+    case 'KB_ERROR':
+      return { ...s, kbError: a.error }
     case 'NAVIGATE':
       return { ...s, view: a.view }
     case 'PENDING':
       return { ...s, pending: a.pending }
+    case 'HEALTH':
+      return {
+        ...s,
+        jsonl: a.payload.jsonl,
+        pending: a.payload.pending !== undefined ? (a.payload.pending ?? null) : s.pending,
+      }
     default:
       return s
   }
@@ -75,14 +94,18 @@ export function isAvailable(s: VouchState, name: string): boolean {
 // ---------------------------------------------------------------------------
 // Context
 // ---------------------------------------------------------------------------
-interface Ctx {
-  state: VouchState
-  dispatch: Dispatch<Action>
+interface Actions {
   navigate: (view: string) => void
   openKb: (root: string) => Promise<void>
   initKb: (root: string) => Promise<void>
   pickKb: () => Promise<void>
   refreshPending: () => void
+}
+
+interface Ctx {
+  state: VouchState
+  dispatch: Dispatch<Action>
+  actions: Actions
 }
 
 const VouchCtx = createContext<Ctx | null>(null)
@@ -93,28 +116,32 @@ const VouchCtx = createContext<Ctx | null>(null)
 export function VouchProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initial)
 
-  const navigate = (v: string): void => dispatch({ type: 'NAVIGATE', view: v })
+  // Stable ref for the debounce timer — persists across renders
+  const badgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const navigate = useCallback((v: string): void => {
+    dispatch({ type: 'NAVIGATE', view: v })
+  }, [])
 
   // openKb / initKb just call the API; the vouch:kb push event (handled by
-  // useVouchEvents) dispatches KB_SET and paints the new state.
-  const openKb = async (root: string): Promise<void> => {
+  // useVouchEvents) dispatches KB_SET / KB_ERROR and paints the new state.
+  const openKb = useCallback(async (root: string): Promise<void> => {
     await api.openKb(root)
-  }
+  }, [])
 
-  const initKb = async (root: string): Promise<void> => {
+  const initKb = useCallback(async (root: string): Promise<void> => {
     await api.initKb(root)
-  }
+  }, [])
 
-  const pickKb = async (): Promise<void> => {
+  const pickKb = useCallback(async (): Promise<void> => {
     const dir = await api.pickKb()
-    if (dir) await openKb(dir)
-  }
+    if (dir) await api.openKb(dir)
+  }, [])
 
   // Debounced refresh — mirrors refreshPendingBadge in app.js
-  let badgeTimer: ReturnType<typeof setTimeout> | null = null
-  const refreshPending = (): void => {
-    if (badgeTimer) clearTimeout(badgeTimer)
-    badgeTimer = setTimeout(async () => {
+  const refreshPending = useCallback((): void => {
+    if (badgeTimer.current) clearTimeout(badgeTimer.current)
+    badgeTimer.current = setTimeout(async () => {
       try {
         const items = await api.call<unknown[]>('kb.list_pending', {})
         dispatch({ type: 'PENDING', pending: items.length })
@@ -122,12 +149,12 @@ export function VouchProvider({ children }: { children: ReactNode }) {
         // noop — older vouch may not support list_pending
       }
     }, 300)
-  }
+  }, [])
+
+  const actions: Actions = { navigate, openKb, initKb, pickKb, refreshPending }
 
   return (
-    <VouchCtx.Provider
-      value={{ state, dispatch, navigate, openKb, initKb, pickKb, refreshPending }}
-    >
+    <VouchCtx.Provider value={{ state, dispatch, actions }}>
       {children}
     </VouchCtx.Provider>
   )
