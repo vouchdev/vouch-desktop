@@ -6,9 +6,10 @@ directories:
   output: release
   buildResources: build
 
-# the buildless renderer + CommonJS main ship as-is; no compile step.
 files:
-  - src/**/*
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
   - package.json
   - "!**/*.map"
 
