@@ -105,4 +105,43 @@ describe('MethodForm.collect', () => {
     const out = ref.current!.collect()
     expect(out).toEqual({ text: 'hello', tags: ['alpha'] })
   })
+
+  it('untouched required select submits enum[0] (mirrors original selectControl behaviour)', () => {
+    // kb.propose_entity.entity_type is required with no default — the original
+    // selectControl defaulted to its first native option ('person').
+    const selectMethod: Method = {
+      name: 'kb.propose_entity', view: 'propose',
+      params: [
+        { name: 'name', type: 'string', required: true, control: 'text' },
+        {
+          name: 'entity_type', type: 'string', required: true, control: 'select',
+          enum: ['person', 'project', 'repo'],
+        },
+      ],
+    }
+    const ref = createRef<MethodFormHandle>()
+    const { container } = render(<MethodForm ref={ref} method={selectMethod} ctx={ctx} />)
+    const form = within(container)
+    fireEvent.change(form.getByLabelText(/^name/i), { target: { value: 'Alice' } })
+    // entity_type is never touched — collect() must return enum[0] ('person')
+    const out = ref.current!.collect()
+    expect(out).toEqual({ name: 'Alice', entity_type: 'person' })
+  })
+
+  it('untouched non-required select is absent from collect() output', () => {
+    const selectMethod: Method = {
+      name: 'kb.list_claims', view: 'browse',
+      params: [
+        {
+          name: 'status', type: 'string', required: false, control: 'select',
+          enum: ['working', 'stable'],
+        },
+      ],
+    }
+    const ref = createRef<MethodFormHandle>()
+    render(<MethodForm ref={ref} method={selectMethod} ctx={ctx} />)
+    // Never touch status — collect() must omit it (non-required, undefined)
+    const out = ref.current!.collect()
+    expect(out).toEqual({})
+  })
 })

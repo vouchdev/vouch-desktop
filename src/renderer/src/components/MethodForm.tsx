@@ -53,6 +53,16 @@ export const MethodForm = forwardRef<MethodFormHandle, MethodFormProps>(
     for (const p of params) {
       if (p.control === 'slider') initialValues[p.name] = getSliderDefault(p)
       else if (p.control === 'toggle') initialValues[p.name] = getToggleDefault(p)
+      else if (
+        p.control === 'select' &&
+        p.required &&
+        p.enum?.length &&
+        !(p.default && p.enum.includes(p.default))
+      ) {
+        // Required select with no usable default: mirror the original selectControl
+        // behaviour where the native select always defaults to its first option.
+        initialValues[p.name] = p.enum[0]
+      }
     }
     const valuesRef = useRef<Record<string, unknown>>(initialValues)
 

@@ -203,8 +203,15 @@ export function Select({ param, value, onChange, id }: ControlProps): JSX.Elemen
   const opts = param.enum ?? []
 
   // Resolve effective default: use param.default if it is in the enum.
+  // For a required select with no usable default, fall back to the first
+  // enum option (mirrors the original selectControl where the native select
+  // always defaults to its first option for required params).
   const effectiveDefault =
-    param.default && opts.includes(param.default) ? param.default : ''
+    param.default && opts.includes(param.default)
+      ? param.default
+      : param.required && opts.length > 0
+        ? opts[0]
+        : ''
 
   const strVal =
     value === undefined || value === null
