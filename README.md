@@ -1,0 +1,102 @@
+# vouch-desktop
+
+A cross-platform **Electron** desktop app that puts a GUI on the entire
+[vouch](https://github.com/vouchdev/vouch) command surface — the review-gated,
+local-first decision-memory knowledge base.
+
+vouch is an **unmodified dependency**: vouch-desktop spawns the `vouch` CLI's
+machine transports and never patches its Python source. It talks to vouch two
+ways, and never writes durable KB state except through vouch's own
+**propose → approve** review gate.
+
+- **JSONL stdio** (`vouch serve --transport jsonl`) — the workhorse. All 54
+  `kb.*` methods (read, search, list, propose, review, lifecycle, sessions,
+  graph, maintenance, export/import, audit) flow over one newline-delimited
+  JSON pipe.
+- **HTTP + WebSocket** (`vouch review-ui --allow-dual-solve`) — spawned lazily,
+  only when you open the Dual-Solve view, for the one thing JSONL can't do:
+  the long-running, two-engine dual-solve runner with streamed progress.
+
+## What you get
+
+- **One window over every command.** A left-rail of ten task-shaped views plus a
+  bespoke Dual-Solve runner. Data-entry methods get forms **generated** from a
+  verified parameter catalog (typed controls, enum dropdowns, sliders, tag
+  inputs, native file pickers, and search-backed id typeaheads) — so the UI
+  stays in step with vouch instead of hand-coding 54 forms.
+- **The gate, made visible.** Propose anything; it lands in the review queue.
+  Approve / reject from the Review view. Nothing is ever auto-approved.
+- **Capability-aware.** Methods the connected vouch doesn't advertise are shown
+  disabled, and light up automatically when you upgrade vouch.
+- **A companion, not just a window.** Tray icon with a pending-count badge and KB
+  switcher, native notifications (a dual-solve run is ready to judge; new
+  proposals arrived; the process went down), and no terminal required — the app
+  finds, launches, and supervises vouch for you.
+
+## Requirements
+
+- **Node 18+** and **npm** to build/run from source (Node 20+ recommended).
+- **vouch** on your `PATH` (`pipx install vouch`), or set its path in the app.
+  Dual-solve additionally needs vouch's `[web]` extra (`pipx install
+  'vouch[web]'`) and `git` / `gh` / `claude` / `codex` on `PATH`, with the KB
+  inside a git repository.
+
+## Quick start
+
+```bash
+npm install
+npm start
+```
+
+On first launch, **Open existing…** a folder containing a `.vouch/` directory,
+or **Initialize new…** to create one. The app spawns and supervises the vouch
+process; you never touch a shell.
+
+## Develop
+
+```bash
+npm run gen:methods   # regenerate the method catalog from src/catalog/methods.json
+npm test              # catalog-coverage suite (asserts all 54 methods, enums, etc.)
+npm run smoke <kbRoot># exercise the JSONL bridge against a real vouch binary
+```
+
+`src/catalog/methods.json` is the verified surface catalog (method names,
+parameters, types, enum sets) extracted from vouch's source. `gen-methods.js`
+enriches it into `src/renderer/data/methods.json`, which drives the form
+generator. Regenerate it when vouch's surface changes.
+
+## Package
+
+```bash
+npm run dist   # electron-builder → dmg (macOS) / nsis (Windows) / AppImage (Linux)
+```
+
+To ship a zero-Python install, freeze vouch with PyInstaller into
+`resources/vouch/` (see `scripts/freeze-vouch.sh`); the locator prefers it.
+
+## Architecture
+
+```
+ renderer (sandboxed, no node)
+   │  window.vouch.call(method, params)   ← one frozen preload bridge
+   ▼  IPC
+ main process
+   ├─ JsonlClient   → vouch serve --transport jsonl   (all 54 kb.* methods)
+   ├─ HttpClient    → vouch review-ui --allow-dual-solve (dual-solve + /ws)
+   ├─ Supervisor    → health poll, restart, shutdown
+   ├─ Tray/Notifier → companion + OS notifications
+   └─ KbStore       → recent KBs, prefs
+```
+
+See [`docs/architecture.md`](./docs/architecture.md) for the full design,
+including the method-by-method coverage table.
+
+## Status
+
+v0.1.0 covers the entire `kb.*` surface plus dual-solve. The CLI-only
+orchestration commands (`auto-pr`, `migrate`, `schema`, `sync-*`) are not yet
+surfaced — see the [CHANGELOG](./CHANGELOG.md).
+
+## License
+
+MIT.

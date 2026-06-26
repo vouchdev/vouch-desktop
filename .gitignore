@@ -1,0 +1,20 @@
+# deps
+node_modules/
+
+# build output
+dist/
+out/
+build/
+release/
+*.log
+
+# os
+.DS_Store
+Thumbs.db
+
+# editor / local
+.vscode/
+.idea/
+.claude/
+*.local
+.env

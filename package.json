@@ -1,0 +1,20 @@
+{
+  "name": "vouch-desktop",
+  "version": "0.1.0",
+  "description": "A cross-platform Electron desktop GUI over the entire vouch command surface.",
+  "license": "MIT",
+  "author": "vouch-desktop contributors",
+  "main": "src/main/index.js",
+  "scripts": {
+    "gen:methods": "node scripts/gen-methods.js",
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "smoke": "node test/smoke-jsonl.js",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  }
+}
