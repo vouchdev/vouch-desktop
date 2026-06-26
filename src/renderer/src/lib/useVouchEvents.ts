@@ -1,6 +1,6 @@
 // useVouchEvents.ts — subscribes to all vouch push-events on mount and
 // unsubscribes on unmount.  Mirrors wireEvents() in src/renderer/app.js:403-420.
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { KbError, KbPayload, TrayFrame } from '../../../shared/ipc'
 import * as api from './client'
 import { useVouch } from './VouchContext'
@@ -23,11 +23,30 @@ function isKbError(p: KbPayload | KbError): p is KbError {
  * Subscribes to push events from the vouch backend on mount and tears down
  * all subscriptions on unmount.  Must be called inside a <VouchProvider>.
  *
- * @param handlers  Optional overrides for tray-driven navigation; if omitted
- *                  the context's own navigate/pickKb actions are used.
+ * @param handlers  Optional overrides for tray-driven navigation.  These are
+ *                  captured via a ref so callers may pass inline objects without
+ *                  causing stale-closure bugs — the latest value is always used.
  */
 export function useVouchEvents(handlers?: VouchEventHandlers): void {
   const { dispatch, actions } = useVouch()
+
+  // Keep handlers in a ref so the stable useEffect closure always reads the
+  // latest value even when the caller passes a non-memoized object.
+  const handlersRef = useRef<VouchEventHandlers | undefined>(handlers)
+  useEffect(() => {
+    handlersRef.current = handlers
+  })
+
+  // Capture the stable action callbacks via refs.  All five actions are
+  // useCallback([]) inside VouchContext, so their identities are stable across
+  // renders.  Using refs makes the dependency explicit and keeps this hook
+  // correct even if a future edit widens the callback deps.
+  const navigateRef = useRef(actions.navigate)
+  const pickKbRef = useRef(actions.pickKb)
+  useEffect(() => {
+    navigateRef.current = actions.navigate
+    pickKbRef.current = actions.pickKb
+  })
 
   useEffect(() => {
     const unsubs: Array<() => void> = []
@@ -40,10 +59,16 @@ export function useVouchEvents(handlers?: VouchEventHandlers): void {
           return
         }
         dispatch({ type: 'KB_SET', payload: p })
+        // Mirror app.js:410: if the KB payload carries a status field the proc
+        // is already up — immediately set jsonl=true so the StatusBar shows
+        // 'vouch running' without waiting up to 8 s for the next health push.
+        if (p.status) {
+          dispatch({ type: 'HEALTH', payload: { jsonl: true } })
+        }
       }),
     )
 
-    // vouch:health — JSONL process health + pending count
+    // vouch:health — JSONL process health + pending count + optional error
     unsubs.push(
       api.on('vouch:health', (h) => {
         dispatch({ type: 'HEALTH', payload: h })
@@ -67,16 +92,18 @@ export function useVouchEvents(handlers?: VouchEventHandlers): void {
       api.on('vouch:tray', (t: TrayFrame) => {
         if (!t) return
         if (t.action === 'pickKb') {
-          if (handlers?.pickKb) {
-            handlers.pickKb()
+          const override = handlersRef.current?.pickKb
+          if (override) {
+            override()
           } else {
-            void actions.pickKb()
+            void pickKbRef.current()
           }
         } else if (t.action === 'view' && t.view) {
-          if (handlers?.navigate) {
-            handlers.navigate(t.view)
+          const override = handlersRef.current?.navigate
+          if (override) {
+            override(t.view)
           } else {
-            actions.navigate(t.view)
+            navigateRef.current(t.view)
           }
         }
       }),
@@ -85,7 +112,9 @@ export function useVouchEvents(handlers?: VouchEventHandlers): void {
     return () => {
       unsubs.forEach((u) => u())
     }
-    // actions and handlers are stable references; dispatch is stable from useReducer.
+    // dispatch is stable from useReducer.  handlers/actions are accessed via
+    // refs that are kept current by the layout effects above, so re-subscribing
+    // on every render is unnecessary.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [dispatch])
 }

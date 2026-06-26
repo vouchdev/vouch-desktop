@@ -26,6 +26,8 @@ export interface VouchState {
   jsonl: boolean
   /** last KB-open error message, if any */
   kbError: string | null
+  /** health/proc error string for the status bar (e.g. 'poll failed: …' or 'vouch process down') */
+  statusError: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -50,6 +52,7 @@ const initial: VouchState = {
   pending: null,
   jsonl: false,
   kbError: null,
+  statusError: null,
 }
 
 export function reducer(s: VouchState, a: Action): VouchState {
@@ -76,6 +79,7 @@ export function reducer(s: VouchState, a: Action): VouchState {
         ...s,
         jsonl: a.payload.jsonl,
         pending: a.payload.pending !== undefined ? (a.payload.pending ?? null) : s.pending,
+        statusError: a.payload.error ?? null,
       }
     default:
       return s
