@@ -1,6 +1,6 @@
 {
   "name": "vouch-desktop",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "license": "MIT",
   "author": "vouch-desktop contributors",
   "description": "A cross-platform Electron desktop GUI over the entire vouch command surface.",
