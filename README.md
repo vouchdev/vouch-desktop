@@ -53,9 +53,53 @@ the winning diff into the same review queue:
 
 - **Node 18+** and **npm** to build/run from source (Node 20+ recommended).
 - **vouch** on your `PATH` (`pipx install vouch`), or set its path in the app.
-  Dual-solve additionally needs vouch's `[web]` extra (`pipx install
-  'vouch[web]'`), `git` / `gh` / `docker` on `PATH`, the `vouch/coder:latest`
-  sandbox image, and the KB inside a git repository.
+
+### Dual-Solve prerequisites
+
+The **Dual-Solve** view is the only feature with extra setup. It drives two
+coding agents — the `claude` and `codex` CLIs — over an issue, then proposes the
+winner's diff into the review queue. vouch-desktop has **no API-key fields**: it
+never calls the Anthropic or OpenAI APIs itself. Instead it runs the two CLIs,
+and each CLI brings its own credentials. You authenticate them once, the normal
+way, and dual-solve reuses that.
+
+Before opening the Dual-Solve view, set up **all** of the following:
+
+1. **The two engine CLIs, installed and authenticated.**
+
+   ```bash
+   # Claude
+   npm install -g @anthropic-ai/claude-code
+   claude login                 # or: export ANTHROPIC_API_KEY=sk-ant-...
+
+   # Codex
+   npm install -g @openai/codex
+   codex login                  # or: export OPENAI_API_KEY=sk-...
+   ```
+
+   Either auth method works for each engine — an interactive `login`
+   (subscription / OAuth), **or** the matching API-key environment variable
+   exported in the shell that launches vouch-desktop. If you launch the app
+   from a desktop icon rather than a terminal, prefer `login` so the credential
+   is persisted to disk where the sandbox can find it.
+
+2. **vouch's `[web]` extra** (the dual-solve server): `pipx install 'vouch[web]'`.
+
+3. **`git`, `gh`, and `docker`** on your `PATH`. Run `gh auth login` so vouch can
+   fetch the issue, and start Docker.
+
+4. **The sandbox image** `vouch/coder:latest` pulled locally
+   (`docker pull vouch/coder:latest`). By default dual-solve runs each engine in
+   this container; it mounts a **temporary copy** of your `claude` / `codex`
+   credential files (`~/.claude*`, `~/.codex/auth.json`) and forwards
+   `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` if they're set — so the same login from
+   step 1 works inside the sandbox without exposing your real config.
+
+5. **The KB inside a git repository** — dual-solve commits each candidate to a
+   worktree, so the KB root must be a git working tree.
+
+The other ten views (read, search, propose, review, sessions, graph,
+maintenance, export/import, audit) need **none** of this — only `vouch` itself.
 
 ## Quick start
 
